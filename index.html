@@ -1,0 +1,2703 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TC-Lab 國小光線特性 3D 模擬實驗室</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Tone.js for procedural sound effects -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070b10;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      color: #f1f5f9;
+      transition: background-color 0.3s ease, color 0.3s ease, font-size 0.2s ease;
+    }
+    /* 文字縮放等級 (透過調整根字級讓所有 Tailwind rem 與相對字級同步放大) */
+    html.font-scale-lg {
+      font-size: 18px;
+    }
+    html.font-scale-xl {
+      font-size: 20px;
+    }
+    /* 放大文字時微調固定寬度面板，避免文字換行擠壓 */
+    html.font-scale-lg #cabinet-expanded-panel,
+    html.font-scale-xl #cabinet-expanded-panel {
+      width: 12.5rem;
+    }
+    html.font-scale-lg #hud-expanded-card,
+    html.font-scale-xl #hud-expanded-card {
+      width: 21.5rem;
+    }
+    html.font-scale-lg #preset-dropdown,
+    html.font-scale-xl #preset-dropdown {
+      width: 17.5rem;
+    }
+    html.font-scale-lg #formula-dropdown,
+    html.font-scale-xl #formula-dropdown {
+      width: 24rem;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      touch-action: none;
+    }
+    /* 玻璃擬態微光面板 (暗房/微光預設) */
+    .glass-panel {
+      background: rgba(15, 23, 34, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+      transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
+    }
+    /* 按鈕微互動 */
+    .icon-btn {
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .icon-btn:hover {
+      transform: translateY(-1px);
+      background-color: rgba(51, 65, 85, 0.85);
+      border-color: rgba(148, 163, 184, 0.45);
+    }
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+    .icon-btn.active {
+      background-color: rgba(14, 165, 233, 0.25);
+      border-color: #38bdf8;
+      color: #38bdf8;
+    }
+
+    /* ========================================================================
+       正常亮模式 (body.light-ui) 專屬高對比白天教室 UI 配色
+       ======================================================================== */
+    body.light-ui {
+      background-color: #cbd5e1;
+      color: #0f172a;
+    }
+    body.light-ui .glass-panel {
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+      color: #0f172a;
+    }
+    body.light-ui .icon-btn {
+      color: #1e293b;
+    }
+    body.light-ui .icon-btn:hover {
+      background-color: rgba(226, 232, 240, 0.95);
+      border-color: rgba(100, 116, 139, 0.5);
+    }
+    body.light-ui .icon-btn.active {
+      background-color: rgba(2, 132, 199, 0.14);
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+    /* 覆寫面板內文字色階，確保亮底深字清晰可讀 */
+    body.light-ui .glass-panel .text-white,
+    body.light-ui .glass-panel .text-slate-100,
+    body.light-ui .glass-panel .text-slate-200 {
+      color: #0f172a !important;
+    }
+    body.light-ui .glass-panel .text-slate-300 {
+      color: #334155 !important;
+    }
+    body.light-ui .glass-panel .text-slate-400 {
+      color: #475569 !important;
+    }
+    /* 亮色模式下的次級卡片與按鈕底色 */
+    body.light-ui .glass-panel .bg-slate-900\/75,
+    body.light-ui .glass-panel .bg-slate-900\/65 {
+      background-color: rgba(241, 245, 249, 0.9) !important;
+      border-color: rgba(203, 213, 225, 0.9) !important;
+    }
+    body.light-ui .glass-panel .bg-slate-800\/80,
+    body.light-ui .glass-panel .bg-slate-800\/70 {
+      background-color: rgba(226, 232, 240, 0.78) !important;
+      border-color: rgba(148, 163, 184, 0.45) !important;
+    }
+    body.light-ui .glass-panel .hover\:bg-slate-700\/70:hover {
+      background-color: rgba(203, 213, 225, 0.8) !important;
+    }
+    body.light-ui .glass-panel .border-slate-700\/70,
+    body.light-ui .glass-panel .border-slate-800 {
+      border-color: rgba(203, 213, 225, 0.9) !important;
+    }
+    /* 亮色模式下的強調色加深，避免淺色字在白底失真 */
+    body.light-ui .glass-panel .text-sky-300,
+    body.light-ui .glass-panel .text-sky-400 {
+      color: #0284c7 !important;
+    }
+    body.light-ui .glass-panel .text-emerald-300,
+    body.light-ui .glass-panel .text-emerald-400 {
+      color: #059669 !important;
+    }
+    body.light-ui .glass-panel .text-amber-300,
+    body.light-ui .glass-panel .text-amber-400 {
+      color: #b45309 !important;
+    }
+    body.light-ui .glass-panel .text-rose-400 {
+      color: #e11d48 !important;
+    }
+    body.light-ui .glass-panel .text-purple-300 {
+      color: #7e22ce !important;
+    }
+    body.light-ui .glass-panel .text-cyan-300 {
+      color: #0e7490 !important;
+    }
+    /* 亮色模式下的左下角浮水印 */
+    body.light-ui #watermark > div {
+      background: rgba(255, 255, 255, 0.88);
+      border-color: rgba(148, 163, 184, 0.55);
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+    }
+    body.light-ui #watermark .text-white {
+      color: #0f172a !important;
+    }
+    body.light-ui #watermark .text-slate-300 {
+      color: #334155 !important;
+    }
+    /* 亮色模式下的脈絡操作按鈕 */
+    body.light-ui .ctx-btn {
+      background: rgba(255, 255, 255, 0.94);
+      border-color: rgba(2, 132, 199, 0.55);
+      color: #0f172a;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+    }
+    body.light-ui .ctx-btn:hover {
+      background: #0284c7;
+      color: #ffffff;
+    }
+    body.light-ui .ctx-btn.danger {
+      border-color: rgba(225, 29, 72, 0.55);
+      color: #e11d48;
+    }
+    body.light-ui .ctx-btn.danger:hover {
+      background: #e11d48;
+      color: #ffffff;
+    }
+
+    /* 燈號呼吸動畫 */
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.25); }
+    }
+    .status-dot-active {
+      animation: pulse-dot 2s infinite ease-in-out;
+    }
+    /* 脈絡操作環 */
+    #contextual-ring {
+      position: fixed;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 20;
+      transition: opacity 0.15s ease;
+    }
+    .ctx-btn {
+      pointer-events: auto;
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #e2e8f0;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+      cursor: pointer;
+      transition: transform 0.15s, background 0.15s, color 0.15s;
+    }
+    .ctx-btn:hover {
+      background: #0284c7;
+      color: #fff;
+      transform: scale(1.12);
+    }
+    .ctx-btn.danger {
+      border-color: rgba(244, 63, 94, 0.6);
+      color: #fda4af;
+    }
+    .ctx-btn.danger:hover {
+      background: #e11d48;
+      color: #fff;
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 5px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 畫布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 頂部低干擾圖示工具列 (Icon-First & Grouped Menus) -->
+  <header class="fixed top-4 left-4 right-4 z-30 flex items-center justify-between pointer-events-none">
+    <!-- 左側：狀態單一圓點燈號 + 預設情境下拉選單 -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <!-- 1. 狀態指示：預設僅以單一圓點燈號呈現，點擊展開文字說明 -->
+      <button id="status-pill" onclick="toggleStatusPill()" title="點擊檢視實驗室系統狀態"
+        class="glass-panel h-10 px-3 rounded-full flex items-center gap-2 cursor-pointer transition-all duration-300">
+        <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 status-dot-active shrink-0"></span>
+        <span id="status-text" class="text-xs font-medium text-slate-200 whitespace-nowrap hidden">
+          暗房煙霧光學演算中 • 物理引擎正常
+        </span>
+      </button>
+
+      <!-- 3. 同類功能統整：預設情境下拉選單 -->
+      <div class="relative">
+        <button id="preset-menu-btn" onclick="toggleDropdown('preset-dropdown')" title="選擇預設實驗情境"
+          class="glass-panel icon-btn h-10 px-3.5 rounded-full flex items-center gap-2 text-xs font-medium text-slate-100">
+          <!-- 實驗燒瓶圖示 -->
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6m-5 0v5.5L5.2 16.5A2 2 0 006.9 19.5h10.2a2 2 0 001.7-3L14 8.5V3"/>
+          </svg>
+          <span id="current-preset-label" class="hidden sm:inline">情境：光的反射</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        <!-- 下拉選項面板 -->
+        <div id="preset-dropdown" class="hidden absolute left-0 mt-2 w-60 glass-panel rounded-2xl p-1.5 z-40">
+          <button onclick="loadPreset('straight')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-700/70 transition flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+            <div>
+              <div class="text-xs font-semibold text-white">1. 光的直線前進</div>
+              <div class="text-[11px] text-slate-400">觀察雷射穿過煙霧的筆直光束</div>
+            </div>
+          </button>
+          <button onclick="loadPreset('reflection')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-700/70 transition flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <div>
+              <div class="text-xs font-semibold text-white">2. 鏡面反射定律 (θi = θr)</div>
+              <div class="text-[11px] text-slate-400">多面鏡子連續反射光線路徑</div>
+            </div>
+          </button>
+          <button onclick="loadPreset('shadow')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-700/70 transition flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <div>
+              <div class="text-xs font-semibold text-white">3. 光源與影子的形成</div>
+              <div class="text-[11px] text-slate-400">手電筒照射積木在牆面產生影子</div>
+            </div>
+          </button>
+          <button onclick="loadPreset('combined')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-700/70 transition flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+            <div>
+              <div class="text-xs font-semibold text-white">4. 綜合探索自由實驗室</div>
+              <div class="text-[11px] text-slate-400">同時體驗雷射反射與手電筒影子</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 左上角分學習階段計算公式按鈕 -->
+      <div class="relative">
+        <button id="formula-menu-btn" onclick="toggleDropdown('formula-dropdown')" title="依學習階段檢視光學物理與數學公式"
+          class="glass-panel icon-btn h-10 px-3.5 rounded-full flex items-center gap-2 text-xs font-medium text-slate-100">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+          </svg>
+          <span class="hidden sm:inline">計算公式</span>
+        </button>
+
+        <!-- 分學習階段公式卡片面板 -->
+        <div id="formula-dropdown" class="hidden absolute left-0 mt-2 w-80 sm:w-96 max-h-[75vh] overflow-y-auto glass-panel rounded-2xl p-3.5 z-40 space-y-2.5">
+          <div class="flex items-center justify-between pb-1.5 border-b border-slate-700/70">
+            <span class="text-xs font-bold text-white flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              光學物理與數學公式（依學習階段分類）
+            </span>
+            <button onclick="closeAllDropdowns()" class="text-slate-400 hover:text-white text-xs px-1.5 py-0.5 rounded">✕</button>
+          </div>
+
+          <!-- 階段一：國小自然科學 -->
+          <div class="bg-slate-900/75 border border-emerald-500/30 rounded-xl p-2.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-bold text-emerald-300">階段一：國小自然科學（基礎概念與角度）</span>
+            </div>
+            <div class="font-mono text-xs text-white bg-slate-800/80 px-2 py-1 rounded mb-1">
+              入射角 (θi) = 反射角 (θr)
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              • <span class="text-sky-300">光的直線前進</span>：光在均勻空氣中沿直線路徑傳播。<br>
+              • <span class="text-amber-300">影子形成原理</span>：光線被不透明物體阻擋，在光源的另一側形成暗區（影子）。
+            </p>
+          </div>
+
+          <!-- 階段二：國中理化與幾何 -->
+          <div class="bg-slate-900/75 border border-sky-500/30 rounded-xl p-2.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-bold text-sky-300">階段二：國中理化與幾何（法線與相似形）</span>
+            </div>
+            <div class="font-mono text-xs text-white bg-slate-800/80 px-2 py-1 rounded mb-1">
+              θi + α = 90° ｜ 影長比 H_影 / H_物 = D_牆 / D_物
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              • <span class="text-sky-300">法線夾角</span>：入射角與反射角皆為光線與鏡面「法線（垂直線）」的夾角，與鏡面夾角互餘。<br>
+              • <span class="text-amber-300">相似三角形投影</span>：物體越靠近手電筒（D_物 越小），牆上投影放大倍率越大。
+            </p>
+          </div>
+
+          <!-- 階段三：高中物理與空間向量 -->
+          <div class="bg-slate-900/75 border border-purple-500/30 rounded-xl p-2.5">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-bold text-purple-300">階段三：高中物理與空間向量（3D 引擎核心）</span>
+            </div>
+            <div class="font-mono text-xs text-white bg-slate-800/80 px-2 py-1 rounded mb-1">
+              R = I - 2(I · N)N ｜ θi = arccos(-I · N)
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              • <span class="text-purple-300">3D 向量反射公式</span>：<code class="text-sky-300">I</code> 為入射單位向量，<code class="text-sky-300">N</code> 為鏡面單位法向量，<code class="text-sky-300">R</code> 為反射方向向量。<br>
+              • <span class="text-purple-300">射線平面相交</span>：<code class="text-sky-300">t = ((P₀ - L₀) · N) / (L · N)</code> 精確計算光束與鏡面的碰撞點。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中間：保留低干擾空白畫布區 -->
+    <div class="pointer-events-none"></div>
+
+    <!-- 右側：純圖示輔助工具列 (Icon-First with title tooltips) -->
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <!-- 新增：文字大小縮放按鈕（標準 / 放大 / 特大） -->
+      <button id="btn-font-scale" onclick="cycleFontScale()" title="調整介面文字大小（標準 → 放大 → 特大）"
+        class="glass-panel icon-btn h-10 px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-slate-200">
+        <span class="font-bold tracking-tight text-sky-400">A+</span>
+        <span id="font-scale-label" class="hidden md:inline">標準</span>
+      </button>
+
+      <!-- 三階段實驗室電燈開關（關燈 / 微光 / 正常亮） -->
+      <button id="btn-room-light" onclick="cycleRoomLight()" title="實驗室照明：關燈（點擊切換：關燈 → 微光 → 正常亮）"
+        class="glass-panel icon-btn h-10 px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-slate-300">
+        <svg id="icon-room-light" class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+        </svg>
+        <span id="room-light-label" class="hidden md:inline">關燈</span>
+      </button>
+
+      <!-- 顯示/隱藏法線與角度標示 -->
+      <button id="btn-normals" onclick="toggleNormals()" title="顯示／隱藏反射法線與角度輔助線"
+        class="glass-panel icon-btn active w-10 h-10 rounded-full flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M12 20V4m0 0l-4 4m4-4l4 4"/>
+        </svg>
+      </button>
+
+      <!-- 重設視角 -->
+      <button onclick="resetCameraView()" title="重設 3D 攝影機觀察視角"
+        class="glass-panel icon-btn w-10 h-10 rounded-full flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+        </svg>
+      </button>
+
+      <!-- 音效開關 -->
+      <button id="btn-sound" onclick="toggleSound()" title="開啟／關閉互動音效"
+        class="glass-panel icon-btn active w-10 h-10 rounded-full flex items-center justify-center">
+        <svg id="icon-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+        </svg>
+        <svg id="icon-sound-off" class="w-4 h-4 hidden text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+        </svg>
+      </button>
+
+      <!-- 截圖下載 -->
+      <button onclick="takeScreenshot()" title="拍攝實驗紀錄截圖"
+        class="glass-panel icon-btn w-10 h-10 rounded-full flex items-center justify-center">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+          <circle cx="12" cy="13" r="3"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 左側可收合實驗器材櫃 (Collapsible Left Cabinet) -->
+  <aside id="left-cabinet-container" class="fixed left-4 top-1/2 -translate-y-1/2 z-30 flex items-center">
+    <!-- 收合狀態：靠左精巧膠囊按鈕 -->
+    <button id="cabinet-collapsed-btn" onclick="toggleCabinet(true)" title="展開左側實驗器材櫃"
+      class="hidden glass-panel icon-btn py-3.5 px-2.5 rounded-2xl flex flex-col items-center gap-2 text-xs font-medium text-amber-300 shadow-lg">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+      </svg>
+      <span class="text-[11px] font-bold tracking-widest" style="writing-mode: vertical-rl;">器材櫃</span>
+      <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+      </svg>
+    </button>
+
+    <!-- 展開狀態：實驗器材櫃面板 -->
+    <div id="cabinet-expanded-panel" class="glass-panel w-44 rounded-2xl p-3 transition-all duration-300">
+      <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-700/70">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-slate-100">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+          </svg>
+          <span>實驗器材櫃</span>
+        </div>
+        <button onclick="toggleCabinet(false)" title="靠左收合器材櫃" class="p-1 rounded-lg hover:bg-slate-700/70 text-slate-400 hover:text-white transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="text-[10px] font-semibold text-slate-400 px-1 pb-1.5">光源與光學鏡片</div>
+      <div class="grid grid-cols-2 gap-1.5 mb-2.5">
+        <button onclick="spawnObject('laser')" class="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-800/70 hover:bg-sky-600/40 border border-slate-700/60 transition">
+          <svg class="w-5 h-5 text-rose-400 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+          <span class="text-[11px]">雷射筆</span>
+        </button>
+        <button onclick="spawnObject('flashlight')" class="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-800/70 hover:bg-amber-600/40 border border-slate-700/60 transition">
+          <svg class="w-5 h-5 text-amber-300 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+          </svg>
+          <span class="text-[11px]">手電筒</span>
+        </button>
+        <button onclick="spawnObject('mirror')" class="col-span-2 flex items-center justify-center gap-2 p-2 rounded-xl bg-slate-800/70 hover:bg-cyan-600/40 border border-slate-700/60 transition">
+          <svg class="w-4 h-4 text-cyan-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="6" y="3" width="12" height="18" rx="2"/>
+            <path stroke-linecap="round" d="M9 8l6-3M9 13l6-3"/>
+          </svg>
+          <span class="text-[11px]">平面鏡</span>
+        </button>
+      </div>
+
+      <div class="text-[10px] font-semibold text-slate-400 px-1 pb-1.5">遮光幾何物件</div>
+      <div class="grid grid-cols-3 gap-1">
+        <button onclick="spawnObject('cube')" class="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-800/70 hover:bg-emerald-600/40 border border-slate-700/60 transition">
+          <svg class="w-4 h-4 text-emerald-400 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
+          </svg>
+          <span class="text-[10px]">正方體</span>
+        </button>
+        <button onclick="spawnObject('sphere')" class="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-800/70 hover:bg-indigo-600/40 border border-slate-700/60 transition">
+          <svg class="w-4 h-4 text-indigo-400 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/>
+            <ellipse cx="12" cy="12" rx="9" ry="3.5"/>
+          </svg>
+          <span class="text-[10px]">圓球體</span>
+        </button>
+        <button onclick="spawnObject('cone')" class="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-800/70 hover:bg-fuchsia-600/40 border border-slate-700/60 transition">
+          <svg class="w-4 h-4 text-fuchsia-400 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3L4 19h16L12 3z"/>
+          </svg>
+          <span class="text-[10px]">三角錐</span>
+        </button>
+        <button onclick="spawnObject('cylinder')" class="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-800/70 hover:bg-amber-600/40 border border-slate-700/60 transition">
+          <svg class="w-4 h-4 text-amber-400 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <ellipse cx="12" cy="6" rx="7" ry="3"/>
+            <path stroke-linecap="round" d="M5 6v12c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/>
+          </svg>
+          <span class="text-[10px]">圓柱體</span>
+        </button>
+        <button onclick="spawnObject('cuboid')" class="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-800/70 hover:bg-teal-600/40 border border-slate-700/60 transition">
+          <svg class="w-4 h-4 text-teal-400 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="7" y="3" width="10" height="18" rx="1.5"/>
+            <path stroke-linecap="round" d="M7 8h10"/>
+          </svg>
+          <span class="text-[10px]">長方柱</span>
+        </button>
+        <button onclick="spawnObject('prism')" class="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-slate-800/70 hover:bg-rose-600/40 border border-slate-700/60 transition">
+          <svg class="w-4 h-4 text-rose-400 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4L4 18h16L12 4z"/>
+            <path stroke-linecap="round" d="M12 4v14"/>
+          </svg>
+          <span class="text-[10px]">三角柱</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 4. 物件脈絡操作環 (Contextual Controls - 僅在點選物件時於外圍顯示) -->
+  <div id="contextual-ring" class="hidden">
+    <!-- 上方中央：按住左右滑動旋轉該物件 -->
+    <button id="ctx-rotate-btn" title="按住並左右滑動以旋轉此物件" class="ctx-btn" style="top: -58px; left: -19px; touch-action: none;">
+      <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+      </svg>
+    </button>
+    <!-- 左下：專屬功能切換（光源開關 / 物件放大縮小） -->
+    <button id="ctx-special-btn" onclick="triggerSelectedSpecial()" title="切換光源開關／切換物件尺寸" class="ctx-btn" style="top: 28px; left: -62px;">
+      <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+      </svg>
+    </button>
+    <!-- 右下：刪除物件 -->
+    <button onclick="deleteSelected()" title="移除此物件" class="ctx-btn danger" style="top: 28px; left: 24px;">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- 2. 可收合的資訊面板 (Collapsible HUD - 固定於右下角) -->
+  <aside id="hud-container" class="fixed bottom-4 right-4 z-30 flex flex-col items-end">
+    <!-- 收合狀態：精巧圖示膠囊 -->
+    <button id="hud-collapsed-pill" onclick="toggleHUD(true)" title="展開光學物理數據與公式面板"
+      class="hidden glass-panel icon-btn h-10 px-3.5 rounded-full flex items-center gap-2 text-xs font-medium text-sky-300">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+      </svg>
+      <span>光學數據</span>
+    </button>
+
+    <!-- 展開狀態：物理演算數值卡片 -->
+    <div id="hud-expanded-card" class="glass-panel w-72 sm:w-80 rounded-2xl p-3.5 text-xs transition-all duration-300">
+      <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-700/70">
+        <div class="flex items-center gap-2 font-bold text-slate-100">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+          </svg>
+          <span>即時光學物理演算</span>
+        </div>
+        <button onclick="toggleHUD(false)" title="收合資訊面板" class="p-1 rounded-lg hover:bg-slate-700/70 text-slate-400 hover:text-white transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 反射定律即時數據 -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 mb-2 border border-slate-800">
+        <div class="flex justify-between items-center mb-1">
+          <span class="text-slate-400">反射定律公式</span>
+          <span class="font-mono text-sky-400 font-semibold">R = I - 2(I · N)N</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 text-center mt-2">
+          <div class="bg-slate-800/80 rounded-lg py-1.5">
+            <div class="text-[10px] text-slate-400">入射角 θi</div>
+            <div id="hud-incident-angle" class="font-mono text-sm font-bold text-rose-400">--°</div>
+          </div>
+          <div class="bg-slate-800/80 rounded-lg py-1.5">
+            <div class="text-[10px] text-slate-400">反射角 θr</div>
+            <div id="hud-reflect-angle" class="font-mono text-sm font-bold text-emerald-400">--°</div>
+          </div>
+          <div class="bg-slate-800/80 rounded-lg py-1.5">
+            <div class="text-[10px] text-slate-400">反射次數</div>
+            <div id="hud-bounce-count" class="font-mono text-sm font-bold text-sky-300">0 次</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 影子幾何與操作提示 -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-800 space-y-1.5">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400">影子形成原理</span>
+          <span class="font-mono text-amber-300 text-[11px]">光源 → 遮光物 → 影子</span>
+        </div>
+        <p id="hud-tip-text" class="text-[11px] text-slate-300 leading-relaxed">
+          • <span class="text-sky-300 font-medium">拖曳物件</span>可移動位置；點選物件後按住上方<span class="text-amber-300 font-medium">旋轉按鈕</span>左右滑動可旋轉。<br>
+          • 鏡子可針對有照到光的部分進行多次連續反射。
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 左下角浮水印 -->
+  <div id="watermark" class="fixed bottom-4 left-4 z-30 pointer-events-none select-none">
+    <div class="bg-[#111c24]/90 backdrop-blur-md border border-slate-700/50 rounded-2xl px-4 py-2.5 shadow-lg transition-colors duration-300">
+      <div class="text-white font-bold text-base tracking-tight leading-snug">TC-Lab</div>
+      <div class="text-slate-300 text-[11px] tracking-wide mt-0.5">本互動模擬由AI輔助生成，引用或改作請註明出處</div>
+    </div>
+  </div>
+
+  <!-- 輕量提示訊息膠囊 (取代 alert) -->
+  <div id="toast-msg" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 glass-panel px-4 py-2 rounded-full text-xs font-medium text-sky-200 opacity-0 pointer-events-none transition-opacity duration-300">
+    提示訊息
+  </div>
+
+  <!-- 雷射筆直射使用者眼睛安全警示彈窗 (自訂 Modal 取代原生 alert) -->
+  <div id="laser-eye-warning-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass-panel max-w-sm w-full rounded-3xl p-6 border-2 border-rose-500/80 shadow-2xl text-center space-y-4">
+      <div class="mx-auto w-14 h-14 rounded-full bg-rose-500/20 border border-rose-500/50 flex items-center justify-center text-rose-500">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+        </svg>
+      </div>
+      <div class="space-y-1.5">
+        <h3 class="text-lg font-bold text-rose-400">安全警示：雷射光直射眼睛！</h3>
+        <p class="text-sm text-slate-200 leading-relaxed">
+          雷射筆光線能量高度集中，<span class="font-bold text-rose-400">直接或經鏡面反射照射眼睛會讓眼睛嚴重受傷</span>！實驗時請勿將視線對準雷射光束。
+        </p>
+      </div>
+      <button onclick="dismissLaserEyeWarning()"
+        class="w-full py-2.5 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold text-sm shadow-lg shadow-rose-600/30 transition cursor-pointer">
+        確定（回到預設視角）
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * TC-Lab 國小光線特性 3D 模擬實驗室 - 核心物理與 3D 引擎
+     * ============================================================================
+     */
+
+    // --- 全域變數與狀態 ---
+    let scene, camera, renderer, controls;
+    let floorPlane, wallMesh, gridHelper;
+    let roomAmbientLight, roomDirLight; // 實驗室頂燈（支援三階段照明切換）
+    let interactableObjects = []; // 儲存所有可拖曳/旋轉的實驗器材
+    let selectedObject = null;      // 目前點選的物件
+    let isDraggingObject = false;
+    let isSwipingRotate = false;
+    let isLaserWarningOpen = false; // 是否正在顯示雷射直射眼睛警示視窗
+    let laserWarningCooldown = 0;   // 短暫冷卻時間戳，避免重設視角瞬間同幀重複彈出，冷卻結束即可再次反覆觸發
+    let lastPointerX = 0;
+    let dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let dragOffset = new THREE.Vector3();
+    let raycaster = new THREE.Raycaster();
+    let opticsRaycaster = new THREE.Raycaster();
+    let mouse = new THREE.Vector2();
+
+    // 光學渲染群組
+    let laserBeamsGroup = new THREE.Group();
+    let helpersGroup = new THREE.Group();
+    let reflectedSpotlightsGroup = new THREE.Group(); // 鏡面反射手電筒的虛擬反射光源與光錐
+    let reflectionLightPool = []; // 預先配置可重複使用的反射平行光池
+    const MAX_POOL_LIGHTS = 6;
+    const reflectionFrustumUniforms = {
+      uReflActive: { value: [0, 0, 0, 0, 0, 0] },
+      uReflMirrorCenter: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
+      uReflMirrorNormal: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, 0, 1)) },
+      uReflMirrorRight: { value: Array.from({ length: 6 }, () => new THREE.Vector3(1, 0, 0)) },
+      uReflMirrorBounds: { value: Array.from({ length: 6 }, () => new THREE.Vector4(-1.2, 1.2, 0.25, 2.33)) },
+      uReflVirtualOrigin: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
+      uReflConeAxis: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, 0, 1)) },
+      uReflConeCos: { value: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+      uReflConeInnerCos: { value: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+      uReflParentIdx: { value: [-1, -1, -1, -1, -1, -1] },
+      uReflMaxDist: { value: [22, 22, 22, 22, 22, 22] }
+    };
+
+    // 為標準材質注入反射光錐空間視錐裁切，使反射聚光燈只照亮反射光錐內部
+    function applyReflectionFrustumClipping(mat) {
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uReflActive = reflectionFrustumUniforms.uReflActive;
+        shader.uniforms.uReflMirrorCenter = reflectionFrustumUniforms.uReflMirrorCenter;
+        shader.uniforms.uReflMirrorNormal = reflectionFrustumUniforms.uReflMirrorNormal;
+        shader.uniforms.uReflMirrorRight = reflectionFrustumUniforms.uReflMirrorRight;
+        shader.uniforms.uReflMirrorBounds = reflectionFrustumUniforms.uReflMirrorBounds;
+        shader.uniforms.uReflVirtualOrigin = reflectionFrustumUniforms.uReflVirtualOrigin;
+        shader.uniforms.uReflConeAxis = reflectionFrustumUniforms.uReflConeAxis;
+        shader.uniforms.uReflConeCos = reflectionFrustumUniforms.uReflConeCos;
+        shader.uniforms.uReflConeInnerCos = reflectionFrustumUniforms.uReflConeInnerCos;
+        shader.uniforms.uReflParentIdx = reflectionFrustumUniforms.uReflParentIdx;
+        shader.uniforms.uReflMaxDist = reflectionFrustumUniforms.uReflMaxDist;
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying vec3 vReflWorldPos;`
+          )
+          .replace(
+            '#include <project_vertex>',
+            `#include <project_vertex>
+            vReflWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying vec3 vReflWorldPos;
+            uniform int uReflActive[6];
+            uniform vec3 uReflMirrorCenter[6];
+            uniform vec3 uReflMirrorNormal[6];
+            uniform vec3 uReflMirrorRight[6];
+            uniform vec4 uReflMirrorBounds[6];
+            uniform vec3 uReflVirtualOrigin[6];
+            uniform vec3 uReflConeAxis[6];
+            uniform float uReflConeCos[6];
+            uniform float uReflConeInnerCos[6];
+            uniform int uReflParentIdx[6];
+            uniform float uReflMaxDist[6];
+
+            float getReflectionConeMask(int idx, vec3 worldPos) {
+              if (uReflActive[idx] == 0) return 0.0;
+
+              vec3 baseMCenter = vec3(0.0);
+              vec3 baseMNormal = vec3(0.0, 0.0, 1.0);
+              vec3 baseVOrig = vec3(0.0);
+              vec3 baseConeAxis = vec3(0.0, 0.0, 1.0);
+              float baseConeCos = 0.0;
+              float baseConeInnerCos = 0.0;
+              float baseMaxDist = 22.0;
+
+              for (int j = 0; j < 6; j++) {
+                if (j == idx) {
+                  baseMCenter = uReflMirrorCenter[j];
+                  baseMNormal = uReflMirrorNormal[j];
+                  baseVOrig = uReflVirtualOrigin[j];
+                  baseConeAxis = uReflConeAxis[j];
+                  baseConeCos = uReflConeCos[j];
+                  baseConeInnerCos = uReflConeInnerCos[j];
+                  baseMaxDist = uReflMaxDist[j];
+                }
+              }
+
+              // 必須在反射鏡正面前方
+              float frontDist = dot(worldPos - baseMCenter, baseMNormal);
+              if (frontDist < -0.02 || frontDist > baseMaxDist) return 0.0;
+
+              vec3 toFrag = worldPos - baseVOrig;
+              float distFromVirtual = length(toFrag);
+              vec3 baseRayDir = toFrag / max(distFromVirtual, 0.0001);
+
+              // 1. 檢查是否落在手電筒圓錐張角內（含柔和半影邊緣，所有反射次數皆適用）
+              float coneArcMask = 1.0;
+              if (baseConeCos > 0.01) {
+                float cosAngle = dot(baseRayDir, baseConeAxis);
+                coneArcMask = smoothstep(baseConeCos, max(baseConeCos + 0.005, baseConeInnerCos), cosAngle);
+                if (coneArcMask <= 0.001) return 0.0;
+              }
+
+              // 2. 依總光程距離自然衰減
+              float distAtten = clamp(1.0 - distFromVirtual / 28.0, 0.0, 1.0);
+              if (distAtten <= 0.001) return 0.0;
+
+              // 3. 若有子鏡面接收此反射光，則子鏡面後方應被遮擋，避免光線穿過子鏡面打到牆上
+              for (int c = 0; c < 6; c++) {
+                if (uReflActive[c] == 1 && uReflParentIdx[c] == idx) {
+                  float denomC = dot(baseRayDir, uReflMirrorNormal[c]);
+                  if (denomC < -0.001) {
+                    float tC = dot(uReflMirrorCenter[c] - baseVOrig, uReflMirrorNormal[c]) / denomC;
+                    if (tC > 0.01 && tC < distFromVirtual - 0.05) {
+                      vec3 hitC = baseVOrig + baseRayDir * tC;
+                      float cX = dot(hitC - uReflMirrorCenter[c], uReflMirrorRight[c]);
+                      float cY = hitC.y;
+                      if (abs(cX) <= 1.25 && cY >= 0.0 && cY <= 2.4) {
+                        return 0.0;
+                      }
+                    }
+                  }
+                }
+              }
+
+              // 4. 沿反射鏈回溯檢查每一面鏡子的實際受光視窗邊界
+              float mask = coneArcMask * distAtten;
+              vec3 curPos = worldPos;
+              int curIdx = idx;
+
+              for (int step = 0; step < 6; step++) {
+                vec3 mCenter = vec3(0.0);
+                vec3 mNormal = vec3(0.0, 0.0, 1.0);
+                vec3 mRight = vec3(1.0, 0.0, 0.0);
+                vec4 bounds = vec4(-1.2, 1.2, 0.25, 2.33);
+                vec3 vOrig = vec3(0.0);
+                int nextIdx = -1;
+
+                for (int j = 0; j < 6; j++) {
+                  if (j == curIdx) {
+                    mCenter = uReflMirrorCenter[j];
+                    mNormal = uReflMirrorNormal[j];
+                    mRight = uReflMirrorRight[j];
+                    bounds = uReflMirrorBounds[j];
+                    vOrig = uReflVirtualOrigin[j];
+                    nextIdx = uReflParentIdx[j];
+                  }
+                }
+
+                vec3 rDir = normalize(curPos - vOrig);
+                float denom = dot(rDir, mNormal);
+                if (denom <= 0.001) return 0.0;
+                float tMirror = dot(mCenter - vOrig, mNormal) / denom;
+                if (tMirror <= 0.01) return 0.0;
+
+                vec3 hitOnMirror = vOrig + rDir * tMirror;
+                float localX = dot(hitOnMirror - mCenter, mRight);
+                float localY = hitOnMirror.y;
+
+                float maskX = smoothstep(bounds.x - 0.03, bounds.x + 0.03, localX)
+                            * (1.0 - smoothstep(bounds.y - 0.03, bounds.y + 0.03, localX));
+                float maskY = smoothstep(bounds.z - 0.03, bounds.z + 0.03, localY)
+                            * (1.0 - smoothstep(bounds.w - 0.03, bounds.w + 0.03, localY));
+                mask *= maskX * maskY;
+                if (mask <= 0.001) return 0.0;
+
+                if (nextIdx < 0) break;
+                curPos = hitOnMirror;
+                curIdx = nextIdx;
+              }
+
+              return mask;
+            }`
+          )
+          .replace(
+            '#include <lights_fragment_begin>',
+            `
+            GeometricContext geometry;
+            geometry.position = - vViewPosition;
+            geometry.normal = normal;
+            geometry.viewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition );
+            #ifdef CLEARCOAT
+              geometry.clearcoatNormal = clearcoatNormal;
+            #endif
+            IncidentLight directLight;
+            #if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )
+              PointLight pointLight;
+              #if defined( USE_SHADOWMAP ) && NUM_POINT_LIGHT_SHADOWS > 0
+              PointLightShadow pointLightShadow;
+              #endif
+              #pragma unroll_loop_start
+              for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+                pointLight = pointLights[ i ];
+                getPointDirectLightIrradiance( pointLight, geometry, directLight );
+                #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_POINT_LIGHT_SHADOWS )
+                pointLightShadow = pointLightShadows[ i ];
+                directLight.color *= all( bvec2( directLight.visible, receiveShadow ) ) ? getPointShadow( pointShadowMap[ i ], pointLightShadow.shadowMapSize, pointLightShadow.shadowBias, pointLightShadow.shadowRadius, vPointShadowCoord[ i ], pointLightShadow.shadowCameraNear, pointLightShadow.shadowCameraFar ) : 1.0;
+                #endif
+                RE_Direct( directLight, geometry, material, reflectedLight );
+              }
+              #pragma unroll_loop_end
+            #endif
+            #if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )
+              SpotLight spotLight;
+              #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+              SpotLightShadow spotLightShadow;
+              #endif
+              #pragma unroll_loop_start
+              for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) {
+                spotLight = spotLights[ i ];
+                getSpotDirectLightIrradiance( spotLight, geometry, directLight );
+                #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
+                spotLightShadow = spotLightShadows[ i ];
+                directLight.color *= all( bvec2( directLight.visible, receiveShadow ) ) ? getShadow( spotShadowMap[ i ], spotLightShadow.shadowMapSize, spotLightShadow.shadowBias, spotLightShadow.shadowRadius, vSpotShadowCoord[ i ] ) : 1.0;
+                #endif
+                RE_Direct( directLight, geometry, material, reflectedLight );
+              }
+              #pragma unroll_loop_end
+            #endif
+            #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+              DirectionalLight directionalLight;
+              #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+              DirectionalLightShadow directionalLightShadow;
+              #endif
+              #pragma unroll_loop_start
+              for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+                directionalLight = directionalLights[ i ];
+                getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight );
+                #if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+                directionalLightShadow = directionalLightShadows[ i ];
+                directLight.color *= all( bvec2( directLight.visible, receiveShadow ) ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+                #endif
+                if ( UNROLLED_LOOP_INDEX < 6 ) {
+                  directLight.color *= getReflectionConeMask( UNROLLED_LOOP_INDEX, vReflWorldPos );
+                }
+                RE_Direct( directLight, geometry, material, reflectedLight );
+              }
+              #pragma unroll_loop_end
+            #endif
+            #if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )
+              RectAreaLight rectAreaLight;
+              #pragma unroll_loop_start
+              for ( int i = 0; i < NUM_RECT_AREA_LIGHTS; i ++ ) {
+                rectAreaLight = rectAreaLights[ i ];
+                RE_Direct_RectArea( rectAreaLight, geometry, material, reflectedLight );
+              }
+              #pragma unroll_loop_end
+            #endif
+            #if defined( RE_IndirectDiffuse )
+              vec3 iblIrradiance = vec3( 0.0 );
+              vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
+              irradiance += getLightProbeIrradiance( lightProbe, geometry );
+              #if ( NUM_HEMI_LIGHTS > 0 )
+                #pragma unroll_loop_start
+                for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
+                  irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometry );
+                }
+                #pragma unroll_loop_end
+              #endif
+            #endif
+            #if defined( RE_IndirectSpecular )
+              vec3 radiance = vec3( 0.0 );
+              vec3 clearcoatRadiance = vec3( 0.0 );
+            #endif
+            `
+          );
+      };
+    }
+
+    // 系統設定狀態
+    let state = {
+      showNormals: true,
+      soundEnabled: true,
+      hudExpanded: true,
+      cabinetExpanded: true,
+      statusExpanded: false,
+      roomLightMode: 0, // 0: 關燈（暗房）, 1: 微光, 2: 正常亮
+      fontScaleMode: 0  // 0: 標準 (16px), 1: 放大 (18px), 2: 特大 (20px)
+    };
+
+    // 物理常數
+    const MAX_BOUNCES = 50;      // 雷射最大連續反射次數（支援多重鏡陣連續反射）
+    const MAX_RAY_DIST = 45;     // 單段光線最大延伸距離
+    const ROOM_BOUNDS = { x: 11, z: 8.5 }; // 實驗桌可移動範圍
+
+    // --- 音效系統 (Tone.js 程序化合成，無外部音檔依賴) ---
+    let synth = null;
+    function playTone(freq = 520, duration = "32n", type = "sine") {
+      if (!state.soundEnabled) return;
+      try {
+        if (Tone.context.state !== 'running') Tone.start();
+        if (!synth) {
+          synth = new Tone.Synth({
+            oscillator: { type: "sine" },
+            envelope: { attack: 0.005, decay: 0.08, sustain: 0, release: 0.08 }
+          }).toDestination();
+          synth.volume.value = -14;
+        }
+        synth.oscillator.type = type;
+        synth.triggerAttackRelease(freq, duration);
+      } catch (e) {
+        // 忽略自動播放限制錯誤
+      }
+    }
+
+    // --- 顯示輕量提示訊息 ---
+    let toastTimer = null;
+    function showToast(text) {
+      const el = document.getElementById('toast-msg');
+      el.textContent = text;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    // --- 初始化 3D 場景 ---
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      // 1. 建立暗房場景
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x06090e);
+
+      // 2. 攝影機設定
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(0, 14.5, 16.5);
+      camera.lookAt(0, 1.2, -1);
+
+      // 3. 渲染器與真實陰影設定
+      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.NoToneMapping;
+      container.appendChild(renderer.domElement);
+
+      // 4. 軌道控制器 (OrbitControls)
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05; // 防止穿過桌面
+      controls.minDistance = 6;
+      controls.maxDistance = 32;
+      controls.target.set(0, 1.0, -1.0);
+
+      // 5. 實驗室照明初始狀態（階段 0：關燈，採用柔和暗房微光使器材輪廓清晰可見）
+      scene.background = new THREE.Color(0x162032);
+      roomAmbientLight = new THREE.AmbientLight(0x475569, 0.72);
+      scene.add(roomAmbientLight);
+
+      roomDirLight = new THREE.DirectionalLight(0xcbd5e1, 0.42);
+      roomDirLight.position.set(8, 18, 10);
+      scene.add(roomDirLight);
+
+      // 6. 實驗桌面與暗房格線
+      const tableGeo = new THREE.BoxGeometry(26, 0.6, 20);
+      const tableMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.75,
+        metalness: 0.15
+      });
+      applyReflectionFrustumClipping(tableMat);
+      floorPlane = new THREE.Mesh(tableGeo, tableMat);
+      floorPlane.position.y = -0.3;
+      floorPlane.receiveShadow = true;
+      scene.add(floorPlane);
+
+      gridHelper = new THREE.GridHelper(24, 24, 0x334155, 0x0f172a);
+      gridHelper.position.y = 0.01;
+      scene.add(gridHelper);
+
+      // 7. 後方純白投影實驗牆（無白色網格，便於清晰觀察影子）
+      const wallGeo = new THREE.BoxGeometry(22, 6.5, 0.4);
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.88,
+        metalness: 0.02
+      });
+      applyReflectionFrustumClipping(wallMat);
+      wallMesh = new THREE.Mesh(wallGeo, wallMat);
+      wallMesh.position.set(0, 3.25, -8.5);
+      wallMesh.receiveShadow = true;
+      wallMesh.castShadow = true;
+      scene.add(wallMesh);
+
+      // 8. 加入光束與輔助線群組
+      scene.add(laserBeamsGroup);
+      scene.add(helpersGroup);
+      scene.add(reflectedSpotlightsGroup);
+
+      // 預先建立反射平面平行光物件池
+      for (let i = 0; i < MAX_POOL_LIGHTS; i++) {
+        const rLight = new THREE.DirectionalLight(0xfffbeb, 0);
+        rLight.visible = true;
+        rLight.castShadow = true;
+        rLight.shadow.mapSize.width = 1024;
+        rLight.shadow.mapSize.height = 1024;
+        rLight.shadow.camera.near = 0.1;
+        rLight.shadow.camera.far = 32;
+        rLight.shadow.bias = -0.0005;
+
+        const rTarget = new THREE.Object3D();
+        scene.add(rTarget);
+        rLight.target = rTarget;
+        scene.add(rLight);
+        reflectionLightPool.push({ light: rLight, target: rTarget });
+      }
+
+      // 9. 綁定滑鼠與觸控事件
+      setupInteractions();
+
+      // 10. 預設載入「2. 鏡面反射定律」情境
+      loadPreset('reflection', true);
+    }
+
+    // --- 建立各類 3D 實驗器材工廠函式 ---
+    function createLabObject(type, x = 0, z = 0, rotYDeg = 0) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = THREE.MathUtils.degToRad(rotYDeg);
+
+      // 選取高亮外框環（平時隱藏，點選時顯示）
+      const selRingGeo = new THREE.RingGeometry(1.15, 1.32, 32);
+      selRingGeo.rotateX(-Math.PI / 2);
+      const selRingMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85
+      });
+      const selRing = new THREE.Mesh(selRingGeo, selRingMat);
+      selRing.position.y = 0.03;
+      selRing.visible = false;
+      group.add(selRing);
+
+      const userData = {
+        type: type,
+        isOn: true,
+        scaleLevel: 1,
+        selRing: selRing,
+        hitMeshes: []
+      };
+
+      if (type === 'laser') {
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 0.75, 0.25, 24),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 })
+        );
+        base.position.y = 0.125;
+        base.castShadow = true;
+
+        const stand = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12, 0.12, 1.1, 16),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7 })
+        );
+        stand.position.y = 0.7;
+
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.22, 1.8, 20),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.8 })
+        );
+        body.rotation.x = Math.PI / 2;
+        body.position.set(0, 1.25, 0);
+        body.castShadow = true;
+
+        const emitter = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.23, 0.23, 0.18, 20),
+          new THREE.MeshStandardMaterial({
+            color: 0xf43f5e,
+            emissive: 0xf43f5e,
+            emissiveIntensity: 1.5
+          })
+        );
+        emitter.rotation.x = Math.PI / 2;
+        emitter.position.set(0, 1.25, 0.92);
+
+        group.add(base, stand, body, emitter);
+        userData.emitterMesh = emitter;
+        userData.hitMeshes.push(base, body);
+
+      } else if (type === 'flashlight') {
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.7, 0.8, 0.25, 24),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })
+        );
+        base.position.y = 0.125;
+
+        const stand = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 1.2, 16),
+          new THREE.MeshStandardMaterial({ color: 0x64748b })
+        );
+        stand.position.y = 0.75;
+
+        const handle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.26, 0.24, 1.3, 20),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4, metalness: 0.3 })
+        );
+        handle.rotation.x = Math.PI / 2;
+        handle.position.set(0, 1.4, -0.2);
+        handle.castShadow = true;
+
+        const head = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.28, 0.55, 24),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.7 })
+        );
+        head.rotation.x = Math.PI / 2;
+        head.position.set(0, 1.4, 0.65);
+
+        const lens = new THREE.Mesh(
+          new THREE.CircleGeometry(0.42, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        lens.position.set(0, 1.4, 0.93);
+
+        const coneHalfAngle = Math.PI / 6.2;
+        const spotLight = new THREE.SpotLight(0xfffbeb, 1.75, 28, coneHalfAngle, 0.35, 1.0);
+        spotLight.position.set(0, 1.4, 0.95);
+        spotLight.castShadow = true;
+        spotLight.shadow.mapSize.width = 1024;
+        spotLight.shadow.mapSize.height = 1024;
+        spotLight.shadow.camera.near = 0.5;
+        spotLight.shadow.camera.far = 26;
+        spotLight.shadow.bias = -0.0005;
+
+        const targetObj = new THREE.Object3D();
+        targetObj.position.set(0, 1.4, 10);
+        group.add(targetObj);
+        spotLight.target = targetObj;
+
+        const coneHeight = 14;
+        const coneTan = Math.tan(coneHalfAngle);
+        const coneRadius = coneTan * coneHeight;
+        const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 48, 1, true);
+        coneGeo.translate(0, -coneHeight / 2, 0);
+        coneGeo.rotateX(-Math.PI / 2);
+        const origPosAttr = coneGeo.attributes.position.array.slice();
+        const coneMat = new THREE.MeshBasicMaterial({
+          color: 0xfef3c7,
+          transparent: true,
+          opacity: 0.08,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const lightCone = new THREE.Mesh(coneGeo, coneMat);
+        lightCone.position.set(0, 1.4, 0.95);
+
+        group.add(base, stand, handle, head, lens, spotLight, lightCone);
+        userData.spotLight = spotLight;
+        userData.lightCone = lightCone;
+        userData.coneOrigPos = origPosAttr;
+        userData.coneHeight = coneHeight;
+        userData.coneHalfAngle = coneHalfAngle;
+        userData.coneTan = coneTan;
+        userData.lensMesh = lens;
+        userData.hitMeshes.push(base, handle, head);
+
+      } else if (type === 'mirror') {
+        const base = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 0.22, 0.7),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 })
+        );
+        base.position.y = 0.11;
+        base.castShadow = true;
+        base.receiveShadow = true;
+
+        const backFrame = new THREE.Mesh(
+          new THREE.BoxGeometry(2.5, 2.2, 0.16),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 })
+        );
+        backFrame.position.set(0, 1.3, -0.06);
+        backFrame.castShadow = true;
+        backFrame.receiveShadow = true;
+
+        const glassFace = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.36, 2.06),
+          new THREE.MeshStandardMaterial({
+            color: 0xbae6fd,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.18,
+            roughness: 0.05,
+            metalness: 0.95
+          })
+        );
+        glassFace.position.set(0, 1.3, 0.03);
+        glassFace.castShadow = true;
+
+        const frontIndicator = new THREE.Mesh(
+          new THREE.ConeGeometry(0.12, 0.28, 12),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        frontIndicator.rotation.x = Math.PI / 2;
+        frontIndicator.position.set(0, 2.48, 0.15);
+
+        group.add(base, backFrame, glassFace, frontIndicator);
+        userData.glassFace = glassFace;
+        userData.mirrorWidth = 2.4;
+        userData.hitMeshes.push(base, backFrame, glassFace);
+
+      } else if (['cube', 'sphere', 'cone', 'cylinder', 'cuboid', 'prism'].includes(type)) {
+        let geo, meshY, colorHex;
+        if (type === 'cube') {
+          geo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+          meshY = 0.8;
+          colorHex = 0x10b981;
+        } else if (type === 'sphere') {
+          geo = new THREE.SphereGeometry(0.95, 32, 24);
+          meshY = 0.95;
+          colorHex = 0x6366f1;
+        } else if (type === 'cone') {
+          geo = new THREE.ConeGeometry(1.0, 2.0, 28);
+          meshY = 1.0;
+          colorHex = 0xd946ef;
+        } else if (type === 'cylinder') {
+          geo = new THREE.CylinderGeometry(0.85, 0.85, 1.9, 28);
+          meshY = 0.95;
+          colorHex = 0xf59e0b;
+        } else if (type === 'cuboid') {
+          geo = new THREE.BoxGeometry(1.1, 2.3, 1.1);
+          meshY = 1.15;
+          colorHex = 0x14b8a6;
+        } else {
+          geo = new THREE.CylinderGeometry(1.05, 1.05, 1.9, 3);
+          meshY = 0.95;
+          colorHex = 0xf43f5e;
+        }
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.45,
+          metalness: 0.15
+        });
+        applyReflectionFrustumClipping(mat);
+        const shapeMesh = new THREE.Mesh(geo, mat);
+        shapeMesh.position.y = meshY;
+        shapeMesh.castShadow = true;
+        shapeMesh.receiveShadow = true;
+
+        group.add(shapeMesh);
+        userData.shapeMesh = shapeMesh;
+        userData.hitMeshes.push(shapeMesh);
+      }
+
+      group.userData = userData;
+      scene.add(group);
+      interactableObjects.push(group);
+      return group;
+    }
+
+    // --- 雷射筆光線是否正對使用者眼睛（攝影機）安全偵測 ---
+    function checkLaserPointingAtCamera(rayOrigin, rayDir, maxDist) {
+      if (!camera) return false;
+      const toCam = camera.position.clone().sub(rayOrigin);
+      const distToCam = toCam.length();
+      // 超過最大有效光程或被前方鏡子/積木提前阻擋則不會射入眼睛
+      if (distToCam <= 0.1 || distToCam > maxDist) return false;
+
+      const dirToCam = toCam.clone().divideScalar(distToCam);
+      const alignment = rayDir.dot(dirToCam); // cos(光束與視線夾角)
+
+      // 同時檢驗：(1) 光束射線距離鏡頭中心 < 0.95 單位，且 (2) 夾角在約 6.5° 內正對眼睛
+      const perpDist = Math.sqrt(Math.max(0, 1 - alignment * alignment)) * distToCam;
+      return alignment > 0.9935 && perpDist < 0.95;
+    }
+
+    function triggerLaserEyeWarning() {
+      if (isLaserWarningOpen || performance.now() < laserWarningCooldown) return;
+      isLaserWarningOpen = true;
+      isDraggingObject = false;
+      isSwipingRotate = false;
+      if (controls) {
+        controls.enableDamping = false;
+        controls.enabled = false;
+      }
+
+      const modal = document.getElementById('laser-eye-warning-modal');
+      if (modal) modal.classList.remove('hidden');
+      playTone(880, "16n", "sawtooth");
+    }
+
+    function dismissLaserEyeWarning() {
+      const modal = document.getElementById('laser-eye-warning-modal');
+      if (modal) modal.classList.add('hidden');
+      isLaserWarningOpen = false;
+      isDraggingObject = false;
+      isSwipingRotate = false;
+      // 設定 350ms 視角復位過渡緩衝，之後只要再次對準雷射光束即可反覆觸發
+      laserWarningCooldown = performance.now() + 350;
+
+      // 回到預設安全觀察視角並清除 OrbitControls 慣性速度
+      resetCameraView(true);
+      if (controls) {
+        controls.enableDamping = true;
+        controls.enabled = true;
+        controls.update();
+      }
+      showToast("已回到預設安全視角，請注意勿將雷射光對準眼睛");
+    }
+
+    // --- 核心光學物理演算：雷射光線追蹤與反射計算 ---
+    function updateOpticsPhysics() {
+      // 清空舊光束與法線輔助線
+      while (laserBeamsGroup.children.length > 0) {
+        const child = laserBeamsGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        laserBeamsGroup.remove(child);
+      }
+      while (helpersGroup.children.length > 0) {
+        const child = helpersGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        helpersGroup.remove(child);
+      }
+
+      // 收集場景中所有平面鏡與遮光物資訊
+      const mirrors = interactableObjects.filter(obj => obj.userData.type === 'mirror');
+      const blockers = interactableObjects.filter(obj => ['cube', 'sphere', 'cone', 'cylinder', 'cuboid', 'prism'].includes(obj.userData.type));
+      const lasers = interactableObjects.filter(obj => obj.userData.type === 'laser' && obj.userData.isOn);
+
+      let latestIncidentAngle = null;
+      let latestReflectAngle = null;
+      let totalBounces = 0;
+      let hitUserEye = false;
+
+      // 對每一支開啟的雷射筆進行光線追蹤 (Raytracing)
+      lasers.forEach(laser => {
+        const startPos = new THREE.Vector3(0, 1.25, 0.95);
+        laser.localToWorld(startPos);
+
+        const forwardPos = new THREE.Vector3(0, 1.25, 1.95);
+        laser.localToWorld(forwardPos);
+
+        let rayOrigin = startPos.clone();
+        let rayDir = forwardPos.sub(startPos).normalize();
+
+        for (let bounce = 0; bounce <= MAX_BOUNCES; bounce++) {
+          let closestDist = MAX_RAY_DIST;
+          let hitPoint = null;
+          let hitNormal = null;
+          let hitType = null; // 'mirror' | 'mirror_back' | 'wall' | 'blocker'
+
+          // 1. 檢測是否擊中白色投影牆 (z = -8.3)
+          if (rayDir.z < -0.0001) {
+            const tWall = (-8.3 - rayOrigin.z) / rayDir.z;
+            if (tWall > 0.01 && tWall < closestDist) {
+              const hitX = rayOrigin.x + rayDir.x * tWall;
+              if (Math.abs(hitX) <= 11.0) {
+                closestDist = tWall;
+                hitPoint = rayOrigin.clone().addScaledVector(rayDir, tWall);
+                hitNormal = new THREE.Vector3(0, 0, 1);
+                hitType = 'wall';
+              }
+            }
+          }
+
+          // 2. 檢測是否擊中任何平面鏡（正面反射，背面不透光直接阻擋光線）
+          mirrors.forEach(mirror => {
+            const mCenter = new THREE.Vector3(0, 1.25, 0.03);
+            mirror.localToWorld(mCenter);
+
+            const mFront = new THREE.Vector3(0, 1.25, 1.03);
+            mirror.localToWorld(mFront);
+            const mNormal = mFront.sub(mCenter).normalize();
+
+            const denom = rayDir.dot(mNormal);
+            if (Math.abs(denom) > 0.0001) {
+              const isFrontHit = denom < 0;
+              const planeCenter = isFrontHit
+                ? mCenter
+                : mCenter.clone().addScaledVector(mNormal, -0.17);
+
+              const t = planeCenter.clone().sub(rayOrigin).dot(mNormal) / denom;
+              if (t > 0.02 && t < closestDist) {
+                const candidatePt = rayOrigin.clone().addScaledVector(rayDir, t);
+                const localPt = candidatePt.clone();
+                mirror.worldToLocal(localPt);
+                const halfW = (mirror.userData.mirrorWidth || 2.4) * 0.5;
+                if (Math.abs(localPt.x) <= halfW && localPt.y >= 0.15 && localPt.y <= 2.4) {
+                  closestDist = t;
+                  hitPoint = candidatePt;
+                  hitNormal = isFrontHit ? mNormal.clone() : mNormal.clone().negate();
+                  hitType = isFrontHit ? 'mirror' : 'mirror_back';
+                }
+              }
+            }
+          });
+
+          // 3. 檢測是否被不透明幾何積木阻擋（使用實際 3D 網格精準相交）
+          opticsRaycaster.set(rayOrigin, rayDir);
+          opticsRaycaster.near = 0.02;
+          opticsRaycaster.far = closestDist;
+          blockers.forEach(blocker => {
+            const shapeMesh = blocker.userData.shapeMesh;
+            if (!shapeMesh) return;
+            blocker.updateMatrixWorld(true);
+            const hits = opticsRaycaster.intersectObject(shapeMesh, false);
+            if (hits.length > 0 && hits[0].distance < closestDist) {
+              closestDist = hits[0].distance;
+              opticsRaycaster.far = closestDist;
+              hitPoint = hits[0].point.clone();
+              hitNormal = hits[0].face
+                ? hits[0].face.normal.clone().transformDirection(shapeMesh.matrixWorld).normalize()
+                : hitPoint.clone().sub(blocker.position).normalize();
+              hitType = 'blocker';
+            }
+          });
+
+          // 檢測本段雷射光線是否正對使用者視角（攝影機鏡頭）
+          if (checkLaserPointingAtCamera(rayOrigin, rayDir, closestDist)) {
+            hitUserEye = true;
+          }
+
+          // 若未擊中任何物體，則光線沿直線延伸至最大距離
+          if (!hitPoint) {
+            hitPoint = rayOrigin.clone().addScaledVector(rayDir, MAX_RAY_DIST);
+            drawLaserSegment(rayOrigin, hitPoint, bounce);
+            break;
+          }
+
+          // 繪製本段雷射光束與擊中點光斑
+          drawLaserSegment(rayOrigin, hitPoint, bounce);
+          drawHitSpot(hitPoint, hitType === 'mirror' ? 0x38bdf8 : 0xf43f5e);
+
+          if (hitType === 'mirror') {
+            totalBounces++;
+            const cosTheta = THREE.MathUtils.clamp(-rayDir.dot(hitNormal), 0, 1);
+            const incidentDeg = THREE.MathUtils.radToDeg(Math.acos(cosTheta));
+            latestIncidentAngle = incidentDeg;
+            latestReflectAngle = incidentDeg;
+
+            if (state.showNormals) {
+              drawNormalLine(hitPoint, hitNormal);
+            }
+
+            // 向量反射公式：R = I - 2(I · N)N
+            const dotIN = rayDir.dot(hitNormal);
+            rayDir = rayDir.clone().sub(hitNormal.clone().multiplyScalar(2 * dotIN)).normalize();
+            rayOrigin = hitPoint.clone().addScaledVector(rayDir, 0.02);
+          } else {
+            break;
+          }
+        }
+      });
+
+      // 更新右下角物理演算數據顯示
+      updateHUDValues(latestIncidentAngle, latestReflectAngle, totalBounces);
+
+      // 更新手電筒光線經平面鏡多次反射演算
+      updateFlashlightReflections(mirrors);
+
+      // 若偵測到雷射筆光線正對使用者視角，彈出安全警示視窗
+      if (hitUserEye && !isLaserWarningOpen) {
+        triggerLaserEyeWarning();
+      }
+    }
+
+    // --- 手電筒光線經平面鏡反射演算 ---
+    function updateFlashlightReflections(mirrors) {
+      while (reflectedSpotlightsGroup.children.length > 0) {
+        const child = reflectedSpotlightsGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+        reflectedSpotlightsGroup.remove(child);
+      }
+
+      let poolIndex = 0;
+      for (let p = 0; p < reflectionLightPool.length; p++) {
+        reflectionLightPool[p].light.intensity = 0;
+        reflectionFrustumUniforms.uReflActive.value[p] = 0;
+        reflectionFrustumUniforms.uReflParentIdx.value[p] = -1;
+        reflectionFrustumUniforms.uReflConeInnerCos.value[p] = 0.0;
+      }
+
+      const flashlights = interactableObjects.filter(obj => obj.userData.type === 'flashlight');
+      if (flashlights.length === 0) return;
+
+      const MAX_FL_BOUNCES = 18;
+      const blockers = interactableObjects.filter(obj => ['cube', 'sphere', 'cone', 'cylinder', 'cuboid', 'prism'].includes(obj.userData.type));
+
+      function isRayBlockedByBlockers(originPt, targetPt) {
+        if (blockers.length === 0) return false;
+        const dir = targetPt.clone().sub(originPt);
+        const maxD = dir.length();
+        if (maxD <= 0.05) return false;
+        dir.divideScalar(maxD);
+
+        for (let bIdx = 0; bIdx < blockers.length; bIdx++) {
+          const blk = blockers[bIdx];
+          const s = blk.userData.scaleLevel || 1;
+          const bType = blk.userData.type;
+          const bPos = blk.position;
+
+          if (bType === 'sphere') {
+            const center = new THREE.Vector3(bPos.x, 0.95 * s, bPos.z);
+            const r = 0.92 * s;
+            const oc = originPt.clone().sub(center);
+            const b = oc.dot(dir);
+            const c = oc.dot(oc) - r * r;
+            const disc = b * b - c;
+            if (disc >= 0) {
+              const t = -b - Math.sqrt(disc);
+              if (t > 0.05 && t < maxD - 0.05) return true;
+            }
+          } else {
+            const halfH = (bType === 'cuboid' ? 1.15 : (bType === 'cone' ? 1.0 : (bType === 'cube' ? 0.8 : 0.95))) * s;
+            const baseR = (bType === 'cuboid' ? 0.56 : (bType === 'cube' ? 0.82 : (bType === 'cone' ? 0.95 : 0.85))) * s;
+            const minY = 0.02;
+            const maxY = halfH * 2;
+
+            let tMin = 0.05;
+            let tMax = maxD - 0.05;
+            if (Math.abs(dir.y) > 0.0001) {
+              let ty1 = (minY - originPt.y) / dir.y;
+              let ty2 = (maxY - originPt.y) / dir.y;
+              if (ty1 > ty2) { const tmp = ty1; ty1 = ty2; ty2 = tmp; }
+              tMin = Math.max(tMin, ty1);
+              tMax = Math.min(tMax, ty2);
+            } else if (originPt.y < minY || originPt.y > maxY) {
+              continue;
+            }
+            if (tMin > tMax) continue;
+
+            const midT = (tMin + tMax) * 0.5;
+            const hitY = originPt.y + dir.y * midT;
+            const effR = (bType === 'cone')
+              ? Math.max(0.08, baseR * (1.0 - THREE.MathUtils.clamp(hitY / maxY, 0, 1)))
+              : baseR;
+
+            const dx = originPt.x - bPos.x;
+            const dz = originPt.z - bPos.z;
+            const qa = dir.x * dir.x + dir.z * dir.z;
+            if (qa > 0.0001) {
+              const qb = 2 * (dx * dir.x + dz * dir.z);
+              const qc = dx * dx + dz * dz - effR * effR;
+              const disc = qb * qb - 4 * qa * qc;
+              if (disc >= 0) {
+                const sqrtD = Math.sqrt(disc);
+                const tx1 = (-qb - sqrtD) / (2 * qa);
+                const tx2 = (-qb + sqrtD) / (2 * qa);
+                const enterT = Math.max(tMin, tx1);
+                const exitT = Math.min(tMax, tx2);
+                if (enterT <= exitT) return true;
+              }
+            }
+          }
+        }
+        return false;
+      }
+
+      flashlights.forEach(fl => {
+        const lightCone = fl.userData.lightCone;
+        const origPos = fl.userData.coneOrigPos;
+        const halfConeAngle = fl.userData.coneHalfAngle || (Math.PI / 6.2);
+
+        const flOrigin = new THREE.Vector3(0, 1.4, 0.95);
+        fl.localToWorld(flOrigin);
+
+        const flForwardPt = new THREE.Vector3(0, 1.4, 1.95);
+        fl.localToWorld(flForwardPt);
+        const flDir = flForwardPt.sub(flOrigin).normalize();
+
+        if (lightCone && origPos && lightCone.geometry) {
+          const posAttr = lightCone.geometry.attributes.position;
+          const arr = posAttr.array;
+
+          const mirrorPlanes = mirrors.map(mirror => {
+            const mCenter = new THREE.Vector3(0, 1.25, 0.03);
+            mirror.localToWorld(mCenter);
+            const mFront = new THREE.Vector3(0, 1.25, 1.03);
+            mirror.localToWorld(mFront);
+            const mNormal = mFront.sub(mCenter).normalize();
+            return { mirror, mCenter, mNormal };
+          });
+
+          for (let i = 0; i < arr.length; i += 3) {
+            const ox = origPos[i];
+            const oy = origPos[i + 1];
+            const oz = origPos[i + 2];
+            const origDist = Math.hypot(ox, oy, oz);
+
+            if (origDist > 0.1 && fl.userData.isOn) {
+              const worldTip = new THREE.Vector3(ox, oy, oz);
+              lightCone.localToWorld(worldTip);
+              const worldRayDir = worldTip.sub(flOrigin).normalize();
+
+              let minT = origDist;
+
+              if (worldRayDir.z < -0.0001) {
+                const tWall = (-8.3 - flOrigin.z) / worldRayDir.z;
+                if (tWall > 0.05 && tWall < minT) {
+                  const hitX = flOrigin.x + worldRayDir.x * tWall;
+                  if (Math.abs(hitX) <= 11.2) {
+                    minT = tWall;
+                  }
+                }
+              }
+
+              for (let m = 0; m < mirrorPlanes.length; m++) {
+                const { mirror, mCenter, mNormal } = mirrorPlanes[m];
+                const denom = worldRayDir.dot(mNormal);
+                if (Math.abs(denom) > 0.0001) {
+                  const planeCenter = denom < 0
+                    ? mCenter
+                    : mCenter.clone().addScaledVector(mNormal, -0.17);
+                  const tM = planeCenter.clone().sub(flOrigin).dot(mNormal) / denom;
+                  if (tM > 0.05 && tM < minT) {
+                    const hitPt = flOrigin.clone().addScaledVector(worldRayDir, tM);
+                    const localPt = hitPt.clone();
+                    mirror.worldToLocal(localPt);
+                    const halfW = (mirror.userData.mirrorWidth || 2.4) * 0.52;
+                    if (Math.abs(localPt.x) <= halfW && localPt.y >= 0.0 && localPt.y <= 2.55) {
+                      minT = tM;
+                    }
+                  }
+                }
+              }
+
+              const clipRatio = minT / origDist;
+              arr[i] = ox * clipRatio;
+              arr[i + 1] = oy * clipRatio;
+              arr[i + 2] = oz * clipRatio;
+            } else {
+              arr[i] = ox;
+              arr[i + 1] = oy;
+              arr[i + 2] = oz;
+            }
+          }
+          posAttr.needsUpdate = true;
+        }
+
+        if (!fl.userData.isOn || mirrors.length === 0) return;
+
+        const beamQueue = [{
+          virtualOrigin: flOrigin.clone(),
+          clipPlanePoint: flOrigin.clone(),
+          clipPlaneNormal: flDir.clone(),
+          axisDir: flDir.clone(),
+          halfAngle: halfConeAngle,
+          intensity: 1.75,
+          bounce: 0,
+          lastMirror: null,
+          parentPoolIdx: -1,
+          prevSlices: null,
+          beamMesh: null
+        }];
+
+        while (beamQueue.length > 0) {
+          const beam = beamQueue.shift();
+          if (beam.bounce >= MAX_FL_BOUNCES || beam.intensity < 0.15) continue;
+
+          const hits = [];
+
+          mirrors.forEach(mirror => {
+            if (mirror === beam.lastMirror) return;
+
+            const mCenter = new THREE.Vector3(0, 1.25, 0.03);
+            mirror.localToWorld(mCenter);
+
+            const mFront = new THREE.Vector3(0, 1.25, 1.03);
+            mirror.localToWorld(mFront);
+            const mNormal = mFront.sub(mCenter).normalize();
+
+            const mRightPt = new THREE.Vector3(1, 1.25, 0.03);
+            mirror.localToWorld(mRightPt);
+            const mRight = mRightPt.sub(mCenter).normalize();
+
+            const signedDist = beam.virtualOrigin.clone().sub(mCenter).dot(mNormal);
+            if (signedDist <= 0.15) return;
+
+            const halfW = (mirror.userData.mirrorWidth || 2.4) * 0.5;
+            const samples = 100;
+            const litPoints = [];
+            const maxReach = (beam.bounce === 0) ? 14.5 : 35.0;
+            const cosHalfAngle = Math.cos(beam.halfAngle);
+
+            let projectedBeamSegs = null;
+            if (beam.prevSlices && beam.prevSlices.length >= 2) {
+              projectedBeamSegs = [];
+              for (let s = 0; s < beam.prevSlices.length; s++) {
+                const sl = beam.prevSlices[s];
+                const topWorld = new THREE.Vector3(sl.pt.x, sl.yTop, sl.pt.z);
+                const botWorld = new THREE.Vector3(sl.pt.x, sl.yBottom, sl.pt.z);
+                const dirT = topWorld.clone().sub(beam.virtualOrigin).normalize();
+                const dirB = botWorld.clone().sub(beam.virtualOrigin).normalize();
+                const denomT = dirT.dot(mNormal);
+                const denomB = dirB.dot(mNormal);
+                if (denomT < -0.0001 && denomB < -0.0001) {
+                  const tT = mCenter.clone().sub(beam.virtualOrigin).dot(mNormal) / denomT;
+                  const tB = mCenter.clone().sub(beam.virtualOrigin).dot(mNormal) / denomB;
+                  if (tT > 0.05 && tB > 0.05) {
+                    const hitT = beam.virtualOrigin.clone().addScaledVector(dirT, tT);
+                    const hitB = beam.virtualOrigin.clone().addScaledVector(dirB, tB);
+                    mirror.worldToLocal(hitT);
+                    mirror.worldToLocal(hitB);
+                    projectedBeamSegs.push({
+                      xTop: hitT.x,
+                      yTop: hitT.y,
+                      xBot: hitB.x,
+                      yBot: hitB.y,
+                      xMid: (hitT.x + hitB.x) * 0.5
+                    });
+                  }
+                }
+              }
+            }
+
+            for (let i = 0; i <= samples; i++) {
+              const offset = -halfW + (2 * halfW * i) / samples;
+              const samplePt = mCenter.clone().addScaledVector(mRight, offset);
+
+              if (samplePt.clone().sub(beam.clipPlanePoint).dot(beam.clipPlaneNormal) <= 0.05) continue;
+
+              const toSample = samplePt.clone().sub(beam.virtualOrigin);
+              const dist = toSample.length();
+              if (dist > maxReach) continue;
+
+              const dirToSample = toSample.normalize();
+              const angle = Math.acos(THREE.MathUtils.clamp(beam.axisDir.dot(dirToSample), -1, 1));
+
+              if (angle <= beam.halfAngle) {
+                let blockedByOtherMirror = false;
+                for (let j = 0; j < mirrors.length; j++) {
+                  const otherM = mirrors[j];
+                  if (otherM === mirror || otherM === beam.lastMirror) continue;
+                  const oCenter = new THREE.Vector3(0, 1.25, -0.05);
+                  otherM.localToWorld(oCenter);
+                  const oFront = new THREE.Vector3(0, 1.25, 0.95);
+                  otherM.localToWorld(oFront);
+                  const oNormal = oFront.sub(oCenter).normalize();
+                  const denomO = dirToSample.dot(oNormal);
+                  if (Math.abs(denomO) > 0.001) {
+                    const tO = oCenter.clone().sub(beam.virtualOrigin).dot(oNormal) / denomO;
+                    if (tO > 0.05 && tO < dist - 0.05) {
+                      const hitO = beam.virtualOrigin.clone().addScaledVector(dirToSample, tO);
+                      if (hitO.clone().sub(beam.clipPlanePoint).dot(beam.clipPlaneNormal) > 0.05) {
+                        const localO = hitO.clone();
+                        otherM.worldToLocal(localO);
+                        if (Math.abs(localO.x) <= (otherM.userData.mirrorWidth || 2.4) * 0.5 && localO.y >= 0.0 && localO.y <= 2.4) {
+                          blockedByOtherMirror = true;
+                          break;
+                        }
+                      }
+                    }
+                  }
+                }
+                if (!blockedByOtherMirror) {
+                  let yLow = 0.25;
+                  let yHigh = 2.33;
+                  let validCone = false;
+
+                  if (projectedBeamSegs && projectedBeamSegs.length >= 2) {
+                    for (let s = 0; s < projectedBeamSegs.length - 1; s++) {
+                      const p0 = projectedBeamSegs[s];
+                      const p1 = projectedBeamSegs[s + 1];
+                      const minX = Math.min(p0.xMid, p1.xMid);
+                      const maxX = Math.max(p0.xMid, p1.xMid);
+                      if (offset >= minX - 0.001 && offset <= maxX + 0.001) {
+                        const span = p1.xMid - p0.xMid;
+                        const tFrac = Math.abs(span) > 0.0001 ? THREE.MathUtils.clamp((offset - p0.xMid) / span, 0, 1) : 0;
+                        const projTop = THREE.MathUtils.lerp(p0.yTop, p1.yTop, tFrac);
+                        const projBot = THREE.MathUtils.lerp(p0.yBot, p1.yBot, tFrac);
+                        yLow = Math.max(0.25, Math.min(projBot, projTop));
+                        yHigh = Math.min(2.33, Math.max(projBot, projTop));
+                        if (yHigh > yLow + 0.01) {
+                          validCone = true;
+                        }
+                        break;
+                      }
+                    }
+                  } else {
+                    const dx = samplePt.x - beam.virtualOrigin.x;
+                    const dz = samplePt.z - beam.virtualOrigin.z;
+                    const horizDistSq = dx * dx + dz * dz;
+                    const dotH = dx * beam.axisDir.x + dz * beam.axisDir.z;
+                    const cosSq = cosHalfAngle * cosHalfAngle;
+
+                    const qa = cosSq - beam.axisDir.y * beam.axisDir.y;
+                    const qb = -2 * dotH * beam.axisDir.y;
+                    const qc = horizDistSq * cosSq - dotH * dotH;
+                    const disc = qb * qb - 4 * qa * qc;
+
+                    if (disc >= 0 && Math.abs(qa) > 0.0001) {
+                      const sqrtD = Math.sqrt(disc);
+                      const dy1 = (-qb - sqrtD) / (2 * qa);
+                      const dy2 = (-qb + sqrtD) / (2 * qa);
+                      yLow = Math.max(yLow, beam.virtualOrigin.y + Math.min(dy1, dy2));
+                      yHigh = Math.min(yHigh, beam.virtualOrigin.y + Math.max(dy1, dy2));
+                      validCone = (yHigh > yLow);
+                    } else {
+                      const fallbackH = Math.sqrt(Math.max(0, (dotH * dotH) / Math.max(0.01, cosSq) - horizDistSq));
+                      const arcHalfH = Math.min(1.03, fallbackH);
+                      yLow = Math.max(yLow, samplePt.y - arcHalfH);
+                      yHigh = Math.min(yHigh, samplePt.y + arcHalfH);
+                      validCone = (yHigh > yLow);
+                    }
+                  }
+
+                  if (validCone) {
+                    const vSteps = 16;
+                    let unblockedLow = null;
+                    let unblockedHigh = null;
+                    for (let v = 0; v <= vSteps; v++) {
+                      const testY = yLow + ((yHigh - yLow) * v) / vSteps;
+                      const testWorldPt = new THREE.Vector3(samplePt.x, testY, samplePt.z);
+                      if (!isRayBlockedByBlockers(beam.clipPlanePoint, testWorldPt)) {
+                        if (unblockedLow === null) unblockedLow = testY;
+                        unblockedHigh = testY;
+                      }
+                    }
+
+                    if (unblockedLow !== null && unblockedHigh !== null && unblockedHigh > unblockedLow + 0.01) {
+                      litPoints.push({
+                        pt: samplePt,
+                        yBottom: unblockedLow,
+                        yTop: unblockedHigh
+                      });
+                    }
+                  }
+                }
+              }
+            }
+
+            if (litPoints.length >= 2) {
+              const firstItem = litPoints[0];
+              const lastItem = litPoints[litPoints.length - 1];
+              const pLeft = firstItem.pt;
+              const pRight = lastItem.pt;
+              const pMid = pLeft.clone().add(pRight).multiplyScalar(0.5);
+              const distToMid = pMid.distanceTo(beam.clipPlanePoint);
+
+              hits.push({
+                mirror,
+                mCenter,
+                mNormal,
+                pLeft,
+                pRight,
+                pMid,
+                litPoints,
+                litRatio: litPoints.length / (samples + 1),
+                distToMid
+              });
+            }
+          });
+
+          if (hits.length === 0) continue;
+
+          hits.sort((a, b) => a.distToMid - b.distToMid);
+
+          hits.forEach(hit => {
+            const { mirror, mCenter, mNormal, pLeft, pRight, pMid, litPoints } = hit;
+
+            if (beam.beamMesh && beam.beamMesh.geometry) {
+              const prevPosArr = beam.beamMesh.geometry.attributes.position.array;
+              for (let p = 0; p < prevPosArr.length; p += 12) {
+                const nTop = new THREE.Vector3(prevPosArr[p], prevPosArr[p + 1], prevPosArr[p + 2]);
+                const nBot = new THREE.Vector3(prevPosArr[p + 3], prevPosArr[p + 4], prevPosArr[p + 5]);
+                const fTop = new THREE.Vector3(prevPosArr[p + 6], prevPosArr[p + 7], prevPosArr[p + 8]);
+                const fBot = new THREE.Vector3(prevPosArr[p + 9], prevPosArr[p + 10], prevPosArr[p + 11]);
+
+                const dTop = fTop.clone().sub(nTop);
+                const lenT = dTop.length();
+                if (lenT > 0.01) {
+                  const dirT = dTop.normalize();
+                  const denomT = dirT.dot(mNormal);
+                  if (Math.abs(denomT) > 0.0001) {
+                    const tHit = mCenter.clone().sub(nTop).dot(mNormal) / denomT;
+                    if (tHit > 0.02 && tHit < lenT) {
+                      const hitPt = nTop.clone().addScaledVector(dirT, tHit);
+                      const localPt = hitPt.clone();
+                      mirror.worldToLocal(localPt);
+                      if (Math.abs(localPt.x) <= (mirror.userData.mirrorWidth || 2.4) * 0.52 && localPt.y >= 0.0 && localPt.y <= 2.55) {
+                        prevPosArr[p + 6] = hitPt.x;
+                        prevPosArr[p + 7] = hitPt.y;
+                        prevPosArr[p + 8] = hitPt.z;
+                      }
+                    }
+                  }
+                }
+
+                const dBot = fBot.clone().sub(nBot);
+                const lenB = dBot.length();
+                if (lenB > 0.01) {
+                  const dirB = dBot.normalize();
+                  const denomB = dirB.dot(mNormal);
+                  if (Math.abs(denomB) > 0.0001) {
+                    const tHit = mCenter.clone().sub(nBot).dot(mNormal) / denomB;
+                    if (tHit > 0.02 && tHit < lenB) {
+                      const hitPt = nBot.clone().addScaledVector(dirB, tHit);
+                      const localPt = hitPt.clone();
+                      mirror.worldToLocal(localPt);
+                      if (Math.abs(localPt.x) <= (mirror.userData.mirrorWidth || 2.4) * 0.52 && localPt.y >= 0.0 && localPt.y <= 2.55) {
+                        prevPosArr[p + 9] = hitPt.x;
+                        prevPosArr[p + 10] = hitPt.y;
+                        prevPosArr[p + 11] = hitPt.z;
+                      }
+                    }
+                  }
+                }
+              }
+              beam.beamMesh.geometry.attributes.position.needsUpdate = true;
+            }
+
+            const vToPlane = beam.virtualOrigin.clone().sub(mCenter).dot(mNormal);
+            const newVirtualOrigin = beam.virtualOrigin.clone().sub(mNormal.clone().multiplyScalar(2 * vToPlane));
+
+            const midItem = litPoints[Math.floor(litPoints.length / 2)];
+            const midCenterPt = new THREE.Vector3(midItem.pt.x, (midItem.yTop + midItem.yBottom) * 0.5, midItem.pt.z);
+            const newAxisDir = midCenterPt.clone().sub(newVirtualOrigin).normalize();
+            const reflectedConeAxis = beam.axisDir.clone().sub(mNormal.clone().multiplyScalar(2 * beam.axisDir.dot(mNormal))).normalize();
+
+            const avgLitHeight = litPoints.reduce((acc, item) => acc + (item.yTop - item.yBottom), 0) / litPoints.length;
+            const nextIntensity = beam.intensity * 0.88;
+            let assignedPoolIdx = -1;
+
+            if (poolIndex < reflectionLightPool.length) {
+              const currentPoolIdx = poolIndex;
+              assignedPoolIdx = currentPoolIdx;
+              const pooled = reflectionLightPool[poolIndex++];
+              const reflLight = pooled.light;
+              const reflTarget = pooled.target;
+
+              const rightVec = new THREE.Vector3().crossVectors(newAxisDir, new THREE.Vector3(0, 1, 0)).normalize();
+              const mirrorSpanVec = pRight.clone().sub(pLeft);
+              const nearHalfW = Math.max(0.08, Math.abs(mirrorSpanVec.dot(rightVec)) * 0.5);
+              const nearHalfH = Math.max(0.12, avgLitHeight * 0.5);
+
+              const vToMirrorDist = Math.max(0.5, midCenterPt.distanceTo(newVirtualOrigin));
+              const spreadW = nearHalfW / vToMirrorDist;
+              const spreadH = nearHalfH / vToMirrorDist;
+              const farDist = 22.0;
+              const shadowHalfW = Math.min(14.0, nearHalfW + farDist * spreadW + 0.15);
+              const shadowHalfH = Math.min(10.0, nearHalfH + farDist * spreadH + 0.15);
+
+              const mirrorClearance = 1.65;
+              const lightEmitOrigin = midCenterPt.clone().addScaledVector(newAxisDir, mirrorClearance);
+              reflLight.intensity = nextIntensity;
+              reflLight.position.copy(lightEmitOrigin);
+              reflTarget.position.copy(midCenterPt).addScaledVector(newAxisDir, 12);
+              reflTarget.updateMatrixWorld();
+
+              reflLight.shadow.camera.left = -shadowHalfW;
+              reflLight.shadow.camera.right = shadowHalfW;
+              reflLight.shadow.camera.top = shadowHalfH;
+              reflLight.shadow.camera.bottom = -shadowHalfH;
+              reflLight.shadow.camera.near = 0.05;
+              reflLight.shadow.camera.far = 28;
+              reflLight.shadow.camera.updateProjectionMatrix();
+
+              const mRightPt = new THREE.Vector3(1, 1.25, 0.03);
+              mirror.localToWorld(mRightPt);
+              const mRightVec = mRightPt.sub(mCenter).normalize();
+              const localXLeft = pLeft.clone().sub(mCenter).dot(mRightVec);
+              const localXRight = pRight.clone().sub(mCenter).dot(mRightVec);
+              const minLocalX = Math.min(localXLeft, localXRight);
+              const maxLocalX = Math.max(localXLeft, localXRight);
+              const minLitY = litPoints.reduce((acc, it) => Math.min(acc, it.yBottom), 2.33);
+              const maxLitY = litPoints.reduce((acc, it) => Math.max(acc, it.yTop), 0.25);
+
+              reflectionFrustumUniforms.uReflActive.value[currentPoolIdx] = 1;
+              reflectionFrustumUniforms.uReflMirrorCenter.value[currentPoolIdx].copy(mCenter);
+              reflectionFrustumUniforms.uReflMirrorNormal.value[currentPoolIdx].copy(mNormal);
+              reflectionFrustumUniforms.uReflMirrorRight.value[currentPoolIdx].copy(mRightVec);
+              reflectionFrustumUniforms.uReflMirrorBounds.value[currentPoolIdx].set(minLocalX, maxLocalX, minLitY, maxLitY);
+              reflectionFrustumUniforms.uReflVirtualOrigin.value[currentPoolIdx].copy(newVirtualOrigin);
+              reflectionFrustumUniforms.uReflConeAxis.value[currentPoolIdx].copy(reflectedConeAxis);
+              reflectionFrustumUniforms.uReflConeCos.value[currentPoolIdx] = Math.cos(halfConeAngle);
+              reflectionFrustumUniforms.uReflConeInnerCos.value[currentPoolIdx] = Math.cos(halfConeAngle * 0.65);
+              reflectionFrustumUniforms.uReflParentIdx.value[currentPoolIdx] = beam.parentPoolIdx;
+              reflectionFrustumUniforms.uReflMaxDist.value[currentPoolIdx] = farDist;
+            }
+
+            const rayLen = 22;
+            const posArray = [];
+            const indexArray = [];
+
+            for (let k = 0; k < litPoints.length; k++) {
+              const item = litPoints[k];
+              const nearTop = new THREE.Vector3(item.pt.x, item.yTop, item.pt.z);
+              const nearBot = new THREE.Vector3(item.pt.x, item.yBottom, item.pt.z);
+
+              const dirTop = nearTop.clone().sub(newVirtualOrigin).normalize();
+              const dirBot = nearBot.clone().sub(newVirtualOrigin).normalize();
+
+              let lenTop = rayLen;
+              let lenBot = rayLen;
+
+              if (dirTop.z < -0.0001) {
+                const tWallTop = (-8.28 - nearTop.z) / dirTop.z;
+                if (tWallTop > 0.02 && tWallTop < lenTop) {
+                  lenTop = tWallTop;
+                }
+              }
+              if (dirBot.z < -0.0001) {
+                const tWallBot = (-8.28 - nearBot.z) / dirBot.z;
+                if (tWallBot > 0.02 && tWallBot < lenBot) {
+                  lenBot = tWallBot;
+                }
+              }
+              if (dirBot.y < -0.0001) {
+                const tFloor = (0.02 - nearBot.y) / dirBot.y;
+                if (tFloor > 0.02 && tFloor < lenBot) {
+                  lenBot = tFloor;
+                }
+              }
+
+              const farTop = nearTop.clone().addScaledVector(dirTop, lenTop);
+              const farBot = nearBot.clone().addScaledVector(dirBot, lenBot);
+
+              posArray.push(
+                nearTop.x, nearTop.y, nearTop.z,
+                nearBot.x, nearBot.y, nearBot.z,
+                farTop.x, farTop.y, farTop.z,
+                farBot.x, farBot.y, farBot.z
+              );
+
+              if (k < litPoints.length - 1) {
+                const a = 4 * k;
+                const b = 4 * (k + 1);
+                indexArray.push(a + 0, b + 0, b + 2, a + 0, b + 2, a + 2);
+                indexArray.push(a + 1, b + 3, b + 1, a + 1, a + 3, b + 3);
+              }
+            }
+
+            const firstIdx = 0;
+            const lastIdx = 4 * (litPoints.length - 1);
+            indexArray.push(firstIdx + 0, firstIdx + 1, firstIdx + 3, firstIdx + 0, firstIdx + 3, firstIdx + 2);
+            indexArray.push(lastIdx + 0, lastIdx + 3, lastIdx + 1, lastIdx + 0, lastIdx + 2, lastIdx + 3);
+
+            const beamGeo = new THREE.BufferGeometry();
+            beamGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArray, 3));
+            beamGeo.setIndex(indexArray);
+            beamGeo.computeVertexNormals();
+
+            const beamMat = new THREE.MeshBasicMaterial({
+              color: 0xfef3c7,
+              transparent: true,
+              opacity: 0.08 * Math.pow(0.85, beam.bounce),
+              side: THREE.DoubleSide,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending
+            });
+            const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+            reflectedSpotlightsGroup.add(beamMesh);
+
+            beamQueue.push({
+              virtualOrigin: newVirtualOrigin,
+              clipPlanePoint: midCenterPt.clone(),
+              clipPlaneNormal: mNormal.clone(),
+              axisDir: reflectedConeAxis,
+              halfAngle: halfConeAngle,
+              intensity: nextIntensity,
+              bounce: beam.bounce + 1,
+              lastMirror: mirror,
+              parentPoolIdx: assignedPoolIdx,
+              prevSlices: litPoints,
+              beamMesh: beamMesh
+            });
+          });
+        }
+      });
+    }
+
+    // --- 繪製單段雷射光束（含核心與煙霧散射光暈） ---
+    function drawLaserSegment(p1, p2, bounceIndex) {
+      const dist = p1.distanceTo(p2);
+      if (dist < 0.01) return;
+
+      const mid = p1.clone().add(p2).multiplyScalar(0.5);
+
+      const coreGeo = new THREE.CylinderGeometry(0.035, 0.035, dist, 8);
+      coreGeo.rotateX(Math.PI / 2);
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffccd5 });
+      const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      coreMesh.position.copy(mid);
+      coreMesh.lookAt(p2);
+      laserBeamsGroup.add(coreMesh);
+
+      const glowRadius = 0.095;
+      const glowOpacity = 0.32;
+      const glowGeo = new THREE.CylinderGeometry(glowRadius, glowRadius, dist, 12);
+      glowGeo.rotateX(Math.PI / 2);
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: glowOpacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+      glowMesh.position.copy(mid);
+      glowMesh.lookAt(p2);
+      laserBeamsGroup.add(glowMesh);
+    }
+
+    // --- 繪製光斑與法線 ---
+    function drawHitSpot(pos, colorHex) {
+      const spotGeo = new THREE.SphereGeometry(0.11, 12, 12);
+      const spotMat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const spot = new THREE.Mesh(spotGeo, spotMat);
+      spot.position.copy(pos);
+      laserBeamsGroup.add(spot);
+    }
+
+    function drawNormalLine(origin, normal) {
+      const end = origin.clone().addScaledVector(normal, 2.2);
+      const points = [origin, end];
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineDashedMaterial({
+        color: state.roomLightMode === 2 ? 0x0284c7 : 0x38bdf8,
+        dashSize: 0.18,
+        gapSize: 0.12
+      });
+      const line = new THREE.Line(geo, mat);
+      line.computeLineDistances();
+      helpersGroup.add(line);
+    }
+
+    // --- 更新 HUD 數值顯示 ---
+    function updateHUDValues(incident, reflect, bounces) {
+      const incEl = document.getElementById('hud-incident-angle');
+      const refEl = document.getElementById('hud-reflect-angle');
+      const bncEl = document.getElementById('hud-bounce-count');
+
+      if (incident !== null) {
+        incEl.textContent = incident.toFixed(1) + '°';
+        refEl.textContent = reflect.toFixed(1) + '°';
+      } else {
+        incEl.textContent = '--°';
+        refEl.textContent = '--°';
+      }
+      bncEl.textContent = bounces + ' 次';
+    }
+
+    // --- 滑鼠與觸控互動 (拖曳移動、點選物件、脈絡操作) ---
+    function setupInteractions() {
+      const dom = renderer.domElement;
+
+      function updatePointerCoords(clientX, clientY) {
+        const rect = dom.getBoundingClientRect();
+        mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      }
+
+      function onPointerDown(e) {
+        if (isLaserWarningOpen) return;
+        if (e.button !== undefined && e.button !== 0) return;
+
+        closeAllDropdowns();
+
+        updatePointerCoords(e.clientX, e.clientY);
+        raycaster.setFromCamera(mouse, camera);
+
+        const allMeshes = [];
+        interactableObjects.forEach(obj => {
+          obj.updateMatrixWorld(true);
+          obj.userData.hitMeshes.forEach(m => {
+            m.userData.parentGroup = obj;
+            allMeshes.push(m);
+          });
+        });
+
+        const intersects = raycaster.intersectObjects(allMeshes, false);
+
+        if (intersects.length > 0) {
+          const hitGroup = intersects[0].object.userData.parentGroup;
+          selectObject(hitGroup);
+
+          isDraggingObject = true;
+          controls.enabled = false;
+
+          const intersectPt = new THREE.Vector3();
+          if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+            dragOffset.copy(hitGroup.position).sub(intersectPt);
+          } else {
+            dragOffset.set(0, 0, 0);
+          }
+          playTone(620, "32n");
+        } else {
+          selectObject(null);
+        }
+      }
+
+      const rotateBtn = document.getElementById('ctx-rotate-btn');
+      if (rotateBtn) {
+        rotateBtn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          if (isLaserWarningOpen || !selectedObject) return;
+          isSwipingRotate = true;
+          lastPointerX = e.clientX;
+          controls.enabled = false;
+          playTone(580, "32n");
+        });
+      }
+
+      function onPointerMove(e) {
+        if (isLaserWarningOpen) return;
+        if (isSwipingRotate && selectedObject) {
+          const deltaX = e.clientX - lastPointerX;
+          lastPointerX = e.clientX;
+          selectedObject.rotation.y += deltaX * 0.015;
+          return;
+        }
+
+        if (!isDraggingObject || !selectedObject) return;
+        updatePointerCoords(e.clientX, e.clientY);
+
+        raycaster.setFromCamera(mouse, camera);
+        const intersectPt = new THREE.Vector3();
+        if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+          const newX = THREE.MathUtils.clamp(intersectPt.x + dragOffset.x, -ROOM_BOUNDS.x, ROOM_BOUNDS.x);
+          const newZ = THREE.MathUtils.clamp(intersectPt.z + dragOffset.z, -7.2, ROOM_BOUNDS.z);
+          selectedObject.position.x = newX;
+          selectedObject.position.z = newZ;
+        }
+      }
+
+      function onPointerUp() {
+        if (isDraggingObject || isSwipingRotate) {
+          isDraggingObject = false;
+          isSwipingRotate = false;
+          if (!isLaserWarningOpen) {
+            controls.enabled = true;
+          }
+        }
+      }
+
+      dom.addEventListener('pointerdown', onPointerDown, true);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+    }
+
+    // --- 物件脈絡選取與操作環更新 ---
+    function selectObject(obj) {
+      if (selectedObject && selectedObject.userData.selRing) {
+        selectedObject.userData.selRing.visible = false;
+      }
+      selectedObject = obj;
+      const ringEl = document.getElementById('contextual-ring');
+
+      if (selectedObject) {
+        selectedObject.userData.selRing.visible = true;
+        ringEl.classList.remove('hidden');
+
+        const specialBtn = document.getElementById('ctx-special-btn');
+        const type = selectedObject.userData.type;
+        if (type === 'laser' || type === 'flashlight') {
+          specialBtn.title = "開啟／關閉光源";
+          specialBtn.innerHTML = `<svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>`;
+        } else if (type === 'mirror') {
+          specialBtn.title = "微調角度 +15°";
+          specialBtn.innerHTML = `<span class="text-[11px] font-bold text-cyan-300">+15°</span>`;
+        } else {
+          specialBtn.title = "切換物件大小（觀察影子變化）";
+          specialBtn.innerHTML = `<svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>`;
+        }
+      } else {
+        ringEl.classList.add('hidden');
+      }
+    }
+
+    function updateContextualRingPosition() {
+      if (!selectedObject) return;
+      const ringEl = document.getElementById('contextual-ring');
+      const worldPos = new THREE.Vector3();
+      selectedObject.getWorldPosition(worldPos);
+      worldPos.y += 1.0;
+
+      const projected = worldPos.project(camera);
+      if (projected.z > 1) {
+        ringEl.style.opacity = '0';
+        return;
+      }
+      ringEl.style.opacity = '1';
+      const screenX = (projected.x * 0.5 + 0.5) * window.innerWidth;
+      const screenY = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+      ringEl.style.left = `${screenX}px`;
+      ringEl.style.top = `${screenY}px`;
+    }
+
+    // --- 脈絡按鈕功能實作 ---
+    function rotateSelected(deg) {
+      if (!selectedObject) return;
+      selectedObject.rotation.y += THREE.MathUtils.degToRad(deg);
+      playTone(480 + deg * 2, "32n");
+    }
+
+    function triggerSelectedSpecial() {
+      if (!selectedObject) return;
+      const ud = selectedObject.userData;
+
+      if (ud.type === 'laser') {
+        ud.isOn = !ud.isOn;
+        ud.emitterMesh.material.emissiveIntensity = ud.isOn ? 1.5 : 0.05;
+        showToast(ud.isOn ? "雷射筆已開啟" : "雷射筆已關閉");
+        playTone(ud.isOn ? 780 : 340, "16n");
+
+      } else if (ud.type === 'flashlight') {
+        ud.isOn = !ud.isOn;
+        ud.spotLight.visible = ud.isOn;
+        ud.lightCone.visible = ud.isOn;
+        ud.lensMesh.material.color.setHex(ud.isOn ? 0xfef08a : 0x334155);
+        showToast(ud.isOn ? "手電筒已開啟（觀察牆上影子）" : "手電筒已關閉");
+        playTone(ud.isOn ? 680 : 320, "16n");
+
+      } else if (ud.type === 'mirror') {
+        rotateSelected(15);
+        showToast("平面鏡微調 +15°");
+
+      } else {
+        ud.scaleLevel = ud.scaleLevel === 1 ? 1.4 : 1;
+        selectedObject.scale.set(ud.scaleLevel, ud.scaleLevel, ud.scaleLevel);
+        showToast(ud.scaleLevel > 1 ? "遮光物放大（影子變大）" : "遮光物恢復標準大小");
+        playTone(550, "32n");
+      }
+    }
+
+    function deleteSelected() {
+      if (!selectedObject) return;
+      scene.remove(selectedObject);
+      interactableObjects = interactableObjects.filter(o => o !== selectedObject);
+      selectObject(null);
+      playTone(260, "16n");
+      showToast("已移除器材");
+    }
+
+    // --- 清空場景所有動態器材 ---
+    function clearAllObjects() {
+      selectObject(null);
+      interactableObjects.forEach(obj => scene.remove(obj));
+      interactableObjects = [];
+    }
+
+    // --- 載入預設教學情境 ---
+    function loadPreset(presetName, silent = false) {
+      closeAllDropdowns();
+      clearAllObjects();
+
+      const labelEl = document.getElementById('current-preset-label');
+
+      if (presetName === 'straight') {
+        labelEl.textContent = "情境：直線前進";
+        createLabObject('laser', -5.5, 1.5, 90);
+        if (!silent) showToast("情境 1：觀察雷射光在暗房中沿直線前進");
+
+      } else if (presetName === 'reflection') {
+        labelEl.textContent = "情境：光的反射";
+        createLabObject('laser', -5.5, 3.0, 125);
+        createLabObject('mirror', -1.0, -0.5, -25);
+        createLabObject('mirror', 4.5, 2.0, -135);
+        if (!silent) showToast("情境 2：拖曳或旋轉鏡子，觀察入射角等於反射角");
+
+      } else if (presetName === 'shadow') {
+        labelEl.textContent = "情境：光源與影子";
+        createLabObject('flashlight', 0, 2.5, 180);
+        createLabObject('cube', -1.8, -3.2, 20);
+        createLabObject('sphere', 1.8, -3.5, 0);
+        if (!silent) showToast("情境 3：移動手電筒或積木，觀察「光在影子的另一側」");
+
+      } else if (presetName === 'combined') {
+        labelEl.textContent = "情境：綜合實驗室";
+        createLabObject('laser', -6.0, 3.5, 130);
+        createLabObject('mirror', -2.5, 0.2, -30);
+        createLabObject('flashlight', 3.5, 2.8, 195);
+        createLabObject('cone', 2.2, -3.2, 0);
+        if (!silent) showToast("情境 4：綜合實驗室已載入，可自由新增與組合器材");
+      }
+
+      if (!silent) playTone(660, "16n");
+    }
+
+    // --- 從左側器材櫃新增單一物件 ---
+    function spawnObject(type) {
+      closeAllDropdowns();
+      const offsetX = (Math.random() - 0.5) * 3;
+      const offsetZ = (Math.random() - 0.5) * 2 + 1;
+      const rot = (type === 'flashlight') ? 180 : 0;
+      const newObj = createLabObject(type, offsetX, offsetZ, rot);
+      selectObject(newObj);
+      playTone(720, "32n");
+      showToast("已從器材櫃取出器材，可拖曳移動或點擊旋轉按鈕調整角度");
+    }
+
+    // --- UI 控制函式 ---
+    function toggleStatusPill() {
+      state.statusExpanded = !state.statusExpanded;
+      const textEl = document.getElementById('status-text');
+      if (state.statusExpanded) {
+        textEl.classList.remove('hidden');
+      } else {
+        textEl.classList.add('hidden');
+      }
+      playTone(580, "32n");
+    }
+
+    function toggleDropdown(id) {
+      const target = document.getElementById(id);
+      if (!target) return;
+      const isHidden = target.classList.contains('hidden');
+      closeAllDropdowns();
+      if (isHidden) {
+        target.classList.remove('hidden');
+        playTone(540, "32n");
+      }
+    }
+
+    function closeAllDropdowns() {
+      const presetEl = document.getElementById('preset-dropdown');
+      const formulaEl = document.getElementById('formula-dropdown');
+      if (presetEl) presetEl.classList.add('hidden');
+      if (formulaEl) formulaEl.classList.add('hidden');
+    }
+
+    function toggleCabinet(expand) {
+      state.cabinetExpanded = expand;
+      const collapsedBtn = document.getElementById('cabinet-collapsed-btn');
+      const expandedPanel = document.getElementById('cabinet-expanded-panel');
+      if (expand) {
+        collapsedBtn.classList.add('hidden');
+        expandedPanel.classList.remove('hidden');
+      } else {
+        expandedPanel.classList.add('hidden');
+        collapsedBtn.classList.remove('hidden');
+      }
+      playTone(520, "32n");
+    }
+
+    function toggleHUD(expand) {
+      state.hudExpanded = expand;
+      const pill = document.getElementById('hud-collapsed-pill');
+      const card = document.getElementById('hud-expanded-card');
+      if (expand) {
+        pill.classList.add('hidden');
+        card.classList.remove('hidden');
+      } else {
+        card.classList.add('hidden');
+        pill.classList.remove('hidden');
+      }
+      playTone(500, "32n");
+    }
+
+    function toggleNormals() {
+      state.showNormals = !state.showNormals;
+      const btn = document.getElementById('btn-normals');
+      btn.classList.toggle('active', state.showNormals);
+      showToast(state.showNormals ? "已顯示反射法線輔助線" : "已隱藏反射法線輔助線");
+      playTone(520, "32n");
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById('btn-sound');
+      const onIcon = document.getElementById('icon-sound-on');
+      const offIcon = document.getElementById('icon-sound-off');
+
+      btn.classList.toggle('active', state.soundEnabled);
+      onIcon.classList.toggle('hidden', !state.soundEnabled);
+      offIcon.classList.toggle('hidden', state.soundEnabled);
+
+      if (state.soundEnabled) playTone(660, "32n");
+    }
+
+    // --- 三階段介面文字大小縮放（0: 標準 -> 1: 放大 -> 2: 特大） ---
+    function cycleFontScale() {
+      state.fontScaleMode = (state.fontScaleMode + 1) % 3;
+      const htmlEl = document.documentElement;
+      const btn = document.getElementById('btn-font-scale');
+      const label = document.getElementById('font-scale-label');
+
+      htmlEl.classList.remove('font-scale-lg', 'font-scale-xl');
+
+      if (state.fontScaleMode === 0) {
+        btn.classList.remove('active');
+        if (label) label.textContent = '標準';
+        btn.title = '調整介面文字大小：標準（點擊切換：標準 → 放大 → 特大）';
+        showToast('介面文字大小：標準');
+        playTone(460, '32n');
+      } else if (state.fontScaleMode === 1) {
+        htmlEl.classList.add('font-scale-lg');
+        btn.classList.add('active');
+        if (label) label.textContent = '放大';
+        btn.title = '調整介面文字大小：放大（點擊切換：放大 → 特大 → 標準）';
+        showToast('介面文字大小：放大');
+        playTone(580, '32n');
+      } else {
+        htmlEl.classList.add('font-scale-xl');
+        btn.classList.add('active');
+        if (label) label.textContent = '特大';
+        btn.title = '調整介面文字大小：特大（點擊切換：特大 → 標準 → 放大）';
+        showToast('介面文字大小：特大');
+        playTone(700, '32n');
+      }
+    }
+
+    // --- 三階段實驗室電燈開關（0: 關燈 -> 1: 微光 -> 2: 正常亮，同步切換 UI 配色） ---
+    function cycleRoomLight() {
+      state.roomLightMode = (state.roomLightMode + 1) % 3;
+      const btn = document.getElementById('btn-room-light');
+      const icon = document.getElementById('icon-room-light');
+      const label = document.getElementById('room-light-label');
+      const statusText = document.getElementById('status-text');
+
+      if (state.roomLightMode === 0) {
+        // 階段 0：關燈（暗房模式 + 暗色玻璃擬態 UI）
+        document.body.classList.remove('light-ui');
+        scene.background.setHex(0x162032);
+        floorPlane.material.color.setHex(0x1e293b);
+        gridHelper.material.color.setHex(0x334155);
+        roomAmbientLight.color.setHex(0x475569);
+        roomAmbientLight.intensity = 0.72;
+        roomDirLight.color.setHex(0xcbd5e1);
+        roomDirLight.intensity = 0.42;
+        btn.classList.remove('active');
+        icon.setAttribute('class', 'w-4 h-4 text-slate-400');
+        label.textContent = '關燈';
+        if (statusText) statusText.textContent = '暗房煙霧光學演算中 • 物理引擎正常';
+        btn.title = '實驗室照明：關燈（點擊切換：關燈 → 微光 → 正常亮）';
+        showToast('實驗室電燈：關燈（暗房觀察模式）');
+        playTone(360, '32n');
+      } else if (state.roomLightMode === 1) {
+        // 階段 1：微光（兼顧器材辨識與光束對比 + 暗色玻璃擬態 UI）
+        document.body.classList.remove('light-ui');
+        scene.background.setHex(0x28384d);
+        floorPlane.material.color.setHex(0x334155);
+        gridHelper.material.color.setHex(0x475569);
+        roomAmbientLight.color.setHex(0x94a3b8);
+        roomAmbientLight.intensity = 0.95;
+        roomDirLight.color.setHex(0xe2e8f0);
+        roomDirLight.intensity = 0.62;
+        btn.classList.add('active');
+        icon.setAttribute('class', 'w-4 h-4 text-amber-300');
+        label.textContent = '微光';
+        if (statusText) statusText.textContent = '微光教室光學演算中 • 物理引擎正常';
+        btn.title = '實驗室照明：微光（點擊切換：微光 → 正常亮 → 關燈）';
+        showToast('實驗室電燈：微光模式');
+        playTone(540, '32n');
+      } else {
+        // 階段 2：正常亮（白天教室亮度 + 亮色高對比玻璃擬態 UI）
+        document.body.classList.add('light-ui');
+        scene.background.setHex(0xcbd5e1);
+        floorPlane.material.color.setHex(0xb5a692);
+        gridHelper.material.color.setHex(0x64748b);
+        roomAmbientLight.color.setHex(0xe2e8f0);
+        roomAmbientLight.intensity = 0.72;
+        roomDirLight.color.setHex(0xf8fafc);
+        roomDirLight.intensity = 0.58;
+        btn.classList.add('active');
+        icon.setAttribute('class', 'w-4 h-4 text-amber-600');
+        label.textContent = '正常亮';
+        if (statusText) statusText.textContent = '正常亮教室演算中 • 物理引擎正常';
+        btn.title = '實驗室照明：正常亮（點擊切換：正常亮 → 關燈 → 微光）';
+        showToast('實驗室電燈：正常亮（UI 已切換為亮色模式）');
+        playTone(720, '32n');
+      }
+    }
+
+    function resetCameraView(silent = false) {
+      camera.position.set(0, 14.5, 16.5);
+      camera.lookAt(0, 1.0, -1.0);
+      if (controls) {
+        const prevDamping = controls.enableDamping;
+        controls.enableDamping = false;
+        controls.target.set(0, 1.0, -1.0);
+        controls.update();
+        controls.enableDamping = prevDamping;
+      }
+      playTone(480, "32n");
+      if (!silent) showToast("已重設 3D 觀察視角");
+    }
+
+    function takeScreenshot() {
+      try {
+        renderer.render(scene, camera);
+        const dataURL = renderer.domElement.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = `TC-Lab_光線特性實驗_${Date.now()}.png`;
+        link.href = dataURL;
+        link.click();
+        playTone(880, "16n");
+        showToast("已下載實驗畫面截圖");
+      } catch (err) {
+        showToast("截圖失敗，請稍後再試");
+      }
+    }
+
+    // --- 視窗縮放自適應 ---
+    window.addEventListener('resize', () => {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- 主動畫迴圈 ---
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 1. 更新光線追蹤與反射物理演算
+      updateOpticsPhysics();
+
+      // 2. 更新脈絡控制環 2D 螢幕位置
+      updateContextualRingPosition();
+
+      // 3. 更新鏡頭控制器與渲染畫面
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // 確保在 window.onload 後啟動初始化與動畫迴圈
+    window.onload = function () {
+      initScene();
+      animate();
+    };
+  </script>
+</body>
+</html>
