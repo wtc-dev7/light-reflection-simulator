@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>光的特性 3D 暗房實驗室(TC-Lab)</title>
+  <title>TC-Lab 國小光線特性 3D 模擬實驗室</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Three.js & OrbitControls -->
@@ -705,6 +705,7 @@
 
     // 為標準材質注入反射光錐空間視錐裁切，使反射聚光燈只照亮反射光錐內部
     function applyReflectionFrustumClipping(mat) {
+      mat.customProgramCacheKey = () => 'reflection-frustum-clipping';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uReflActive = reflectionFrustumUniforms.uReflActive;
         shader.uniforms.uReflMirrorCenter = reflectionFrustumUniforms.uReflMirrorCenter;
@@ -1076,10 +1077,10 @@
       scene.add(helpersGroup);
       scene.add(reflectedSpotlightsGroup);
 
-      // 預先建立反射平面平行光物件池
+      // 預先建立反射平面平行光物件池（預設關閉，有反射時才啟用，避免佔用 GPU ShadowMap 槽位）
       for (let i = 0; i < MAX_POOL_LIGHTS; i++) {
         const rLight = new THREE.DirectionalLight(0xfffbeb, 0);
-        rLight.visible = true;
+        rLight.visible = false;
         rLight.castShadow = true;
         rLight.shadow.mapSize.width = 1024;
         rLight.shadow.mapSize.height = 1024;
@@ -1391,11 +1392,13 @@
       while (laserBeamsGroup.children.length > 0) {
         const child = laserBeamsGroup.children[0];
         if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
         laserBeamsGroup.remove(child);
       }
       while (helpersGroup.children.length > 0) {
         const child = helpersGroup.children[0];
         if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
         helpersGroup.remove(child);
       }
 
@@ -1553,6 +1556,7 @@
       let poolIndex = 0;
       for (let p = 0; p < reflectionLightPool.length; p++) {
         reflectionLightPool[p].light.intensity = 0;
+        reflectionLightPool[p].light.visible = false;
         reflectionFrustumUniforms.uReflActive.value[p] = 0;
         reflectionFrustumUniforms.uReflParentIdx.value[p] = -1;
         reflectionFrustumUniforms.uReflConeInnerCos.value[p] = 0.0;
@@ -2020,6 +2024,7 @@
 
               const mirrorClearance = 1.65;
               const lightEmitOrigin = midCenterPt.clone().addScaledVector(newAxisDir, mirrorClearance);
+              reflLight.visible = true;
               reflLight.intensity = nextIntensity;
               reflLight.position.copy(lightEmitOrigin);
               reflTarget.position.copy(midCenterPt).addScaledVector(newAxisDir, 12);
@@ -2402,9 +2407,24 @@
       }
     }
 
+    // --- 釋放單一物件的幾何與材質 GPU 資源 ---
+    function disposeObjectResources(group) {
+      group.traverse(child => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) {
+            child.material.forEach(m => m.dispose());
+          } else {
+            child.material.dispose();
+          }
+        }
+      });
+    }
+
     function deleteSelected() {
       if (!selectedObject) return;
       scene.remove(selectedObject);
+      disposeObjectResources(selectedObject);
       interactableObjects = interactableObjects.filter(o => o !== selectedObject);
       selectObject(null);
       playTone(260, "16n");
@@ -2414,7 +2434,10 @@
     // --- 清空場景所有動態器材 ---
     function clearAllObjects() {
       selectObject(null);
-      interactableObjects.forEach(obj => scene.remove(obj));
+      interactableObjects.forEach(obj => {
+        scene.remove(obj);
+        disposeObjectResources(obj);
+      });
       interactableObjects = [];
     }
 
@@ -2459,6 +2482,19 @@
     // --- 從左側器材櫃新增單一物件 ---
     function spawnObject(type) {
       closeAllDropdowns();
+
+      // 依 GPU 最大貼圖槽位計算安全的手電筒數量上限，避免超過 WebGL Texture Units 導致 Shader 編譯失敗
+      const maxTextures = renderer ? renderer.capabilities.maxTextures : 16;
+      const maxFlashlights = Math.max(1, Math.min(6, maxTextures - MAX_POOL_LIGHTS - 4));
+      if (type === 'flashlight') {
+        const currentFlashlights = interactableObjects.filter(o => o.userData.type === 'flashlight').length;
+        if (currentFlashlights >= maxFlashlights) {
+          showToast(`為維持 3D 光影運算穩定，最多同時放置 ${maxFlashlights} 支手電筒`);
+          playTone(240, "16n");
+          return;
+        }
+      }
+
       const offsetX = (Math.random() - 0.5) * 3;
       const offsetZ = (Math.random() - 0.5) * 2 + 1;
       const rot = (type === 'flashlight') ? 180 : 0;
